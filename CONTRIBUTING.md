@@ -207,6 +207,9 @@ python -m pytest tests -q
 
 # frontend e2e (Playwright)
 cd tests/e2e && npm ci && npx playwright install chromium && npx playwright test
+
+# container smoke test (Docker): build the image, start a container, check it
+docker build -t tunnelbox:ci . && bash tests/kontener/test-dymny.sh
 ```
 
 To try the whole thing for real, run `./start.sh` (or `start.bat` on Windows) in the
