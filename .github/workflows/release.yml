@@ -137,7 +137,7 @@ jobs:
           echo "Najnowsza wersja: $TOP, najnowsza w linii ${VERSION%.*}: $TOP_MINOR"
 
       - name: Przygotuj buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       # load: true wczytuje obraz do lokalnego dockera, żeby kolejny krok mógł zrobić
       # docker save; cache warstw leży w Actions cache (type=gha), nie w artefaktach.
@@ -261,7 +261,7 @@ jobs:
         uses: docker/setup-qemu-action@v3
 
       - name: Przygotuj buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Zaloguj do GHCR
         uses: docker/login-action@v4
@@ -376,7 +376,7 @@ jobs:
 
       - name: Przygotuj buildx
         if: steps.enabled.outputs.on == 'true'
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Zaloguj do GHCR
         if: steps.enabled.outputs.on == 'true'
