@@ -210,6 +210,23 @@ cd tests/e2e && npm ci && npx playwright install chromium && npx playwright test
 
 # container smoke test (Docker): build the image, start a container, check it
 docker build -t tunnelbox:ci . && bash tests/kontener/test-dymny.sh
+
+# sh scripts (ShellCheck)
+git ls-files -z '*.sh' | xargs -0 shellcheck
+```
+
+The PowerShell scripts run on Windows, in Windows PowerShell 5.1 as for the users: the
+parser and PSScriptAnalyzer (fixed rule set in
+[`PSScriptAnalyzerSettings.psd1`](PSScriptAnalyzerSettings.psd1); install it once with
+`Install-Module PSScriptAnalyzer -Scope CurrentUser`), then the tests of the update helper
+and of the Buy Me a Coffee post against stand-in APIs on localhost. The tests compare Polish
+messages from the scripts they start, so on a console without Polish letters (code page 437
+on an English Windows) run `chcp 65001` first.
+
+```powershell
+powershell -File .github\scripts\analiza-ps1.ps1
+powershell -File packaging\update-launcher-test.ps1
+powershell -File .github\scripts\post-bmc-test.ps1
 ```
 
 The IPsec tunnel test in `tests/ipsec` sets up a real tunnel: Docker Compose starts a
