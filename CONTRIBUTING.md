@@ -209,6 +209,18 @@ python -m pytest tests -q
 cd tests/e2e && npm ci && npx playwright install chromium && npx playwright test
 ```
 
+The IPsec tunnel test in `tests/ipsec` sets up a real tunnel: Docker Compose starts a
+strongSwan gateway (IKEv2 with a pre-shared key), a TCP server behind it and Tunnelbox built
+from the repository, and the test connects a profile through the panel API and talks to the
+server through the forwarded port. Plain `python -m pytest tests -q` skips it; CI runs it in
+the "Tunel IPsec (strongSwan)" job. To run it locally (Linux or Docker Desktop):
+
+```bash
+docker compose -f tests/ipsec/compose.yml up -d --build --wait
+TUNNELBOX_IPSEC_PANEL=http://127.0.0.1:25270 python -m pytest tests/ipsec -q
+docker compose -f tests/ipsec/compose.yml down
+```
+
 To try the whole thing for real, run `./start.sh` (or `start.bat` on Windows) in the
 repository — it builds the image from source and starts the panel at
 <http://tunnelbox.localhost:25263>.

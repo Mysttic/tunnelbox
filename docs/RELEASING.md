@@ -409,6 +409,10 @@ protection or a ruleset) and mark these checks as required:
   check (`VERSION` equal to the `X.Y.Z` of the branch, a `## [X.Y.Z]` section in
   `CHANGELOG.md`) before the tests;
 - "Testy e2e (Playwright)";
+- "Tunel IPsec (strongSwan)": a real IPsec tunnel from Tunnelbox built from the pull request
+  to a strongSwan gateway, with traffic through a forwarded port (`tests/ipsec`, run it
+  locally as [CONTRIBUTING.md](../CONTRIBUTING.md#tests) shows); the closing workflow does
+  not repeat it;
 - "Konwencja commitów (commitlint)": Conventional Commits, configured in
   [`.commitlintrc.cjs`](../.commitlintrc.cjs); it runs on pull requests only (see
   [CONTRIBUTING.md](../CONTRIBUTING.md)).
@@ -423,7 +427,7 @@ On `main`, require "gotowość wydania" with any source: `ci.yml` reports it as 
 the closing workflow sets it as a commit status. It fails when the source branch of the
 pull request is not a `release/X.Y.Z` of this repository or when the merge result lacks the
 number of that branch, so it stays red until the version is closed. `main` may keep
-requiring the three test checks as well: on the release pull request each of those jobs is
+requiring the test checks as well: on the release pull request each of those jobs is
 skipped, and a skipped job reports success, so the checks pass without running anything.
 A workflow that did not start at all would leave them waiting as *Expected*, and the pull
 request could be merged only by bypassing the protection.
