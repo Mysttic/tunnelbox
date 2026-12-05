@@ -1023,6 +1023,27 @@ def test_test_dymny_sprawdza_programy_z_kodu():
     assert {ipsec.CHARON_BIN, ipsec.SWANCTL_BIN} <= set(tablica_basha(skrypt, "PLIKI_IPSEC"))
 
 
+def test_ci_tunel_ipsec_na_obrazie_z_joba_obraz():
+    """Test prawdziwego tunelu IPsec (Mysttic/tunnelbox#23) potrzebuje tego samego obrazu co
+    test dymny. Job ipsec czeka na job obraz i buduje obraz krokiem identycznym z tamtym, więc
+    wszystkie warstwy przychodzą z cache, który job obraz właśnie zapisał, a nie z drugiej
+    budowy od zera. Obraz ma nazwę, której szuka tests/ipsec/compose.yml, więc compose go
+    nie buduje ani nie pobiera."""
+    tunel = job(CI, "ipsec")
+    assert re.search(r"^    name: Tunel IPsec \(strongSwan\)$", tunel, re.M)
+    assert re.search(r"^    needs: obraz$", tunel, re.M)
+    nazwa = "Zbuduj obraz linux/amd64 (z cache warstw)"
+    assert krok(tunel, nazwa) == krok(job(CI, "obraz"), nazwa)
+    assert re.search(r"^    image: tunnelbox:ci$", tekst("tests/ipsec/compose.yml"), re.M)
+    # job budowy i testu: obraz przed kontenerami, kontenery przed testem, logi po błędzie
+    nazwy = [m.group(1) for k in kroki(tunel)
+             if (m := re.search(r"^      - name: (.+)$", k, re.M))]
+    assert nazwy.index(nazwa) < nazwy.index("Uruchom bramę, serwer i Tunnelboxa") \
+        < nazwy.index("Test tunelu IPsec") < nazwy.index("Logi kontenerów i stan tunelu (po błędzie)")
+    assert "        if: failure()\n" in krok(tunel, "Logi kontenerów i stan tunelu (po błędzie)")
+    assert "        if: always()\n" in krok(tunel, "Zatrzymaj kontenery")
+
+
 @pytest.mark.skipif(shutil.which("node") is None, reason="brak Node.js")
 def test_commitlint_pomija_tylko_pusty_commit_otwierajacy():
     """Pusty commit otwierający gałąź wersji („Release X.Y.Z”, CONTRIBUTING.md, Release
