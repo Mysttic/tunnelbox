@@ -4,10 +4,21 @@ Every notable change to **Tunnelbox** (formerly FortiVPN 2). The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows
 [SemVer](https://semver.org/).
 
-When closing a version ([release rules](CONTRIBUTING.md#release-rules), rule 3), **add a
-section here** on `develop` for the number in the `VERSION` file, with no date until the
-version is released. CI checks the section on the way into `release/X.Y.Z`, and the release
-workflow pulls it into the GitHub release notes automatically.
+Every pull request with a notable change **adds its entry under `## [Unreleased]`** on
+`develop`; the first one after a closing creates that heading. Closing a version
+([release rules](CONTRIBUTING.md#release-rules), rule 3) turns `## [Unreleased]` into the
+section of the number in the `VERSION` file, `## [X.Y.Z]`, with no date until the version is
+released. CI checks the section on the way into `release/X.Y.Z`, and the release workflow
+pulls it into the GitHub release notes automatically.
+
+## [Unreleased]
+
+### Changed
+- **A version closes itself when its release pull request opens.** Opening the pull
+  request from `release/X.Y.Z` into `main` gives `develop` the version number and the
+  changelog section, merges `develop` into the version branch once the tests pass on it and
+  adds the draft of the Buy Me a Coffee post to the Notion calendar. Until then the
+  "gotowość wydania" check keeps the pull request red.
 
 ## [3.2.0] - 2026-11-26
 

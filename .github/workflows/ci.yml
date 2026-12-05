@@ -5,19 +5,30 @@ name: CI
 #   feature/*, fix/*  ->  develop  ->  release/X.Y.Z  ->  main
 #
 # Testy biegną na każdym PR do develop i do release/X.Y.Z, z dowolnej gałęzi źródłowej
-# (develop przy zamknięciu wersji, fix/* z poprawką czekającej wersji, wcześniejsza gałąź
-# wersji przy scaleniu w przód), oraz na żądanie (workflow_dispatch). Zdarzenie pull_request
-# obejmuje też każdy kolejny push do gałęzi PR (synchronize), więc osobny wyzwalacz push jest
-# zbędny i powodowałby podwójne przebiegi.
+# (fix/* z poprawką, wcześniejsza gałąź wersji przy scaleniu w przód, develop przy ręcznym
+# zamknięciu wersji), oraz na żądanie (workflow_dispatch). Zdarzenie pull_request obejmuje też
+# każdy kolejny push do gałęzi PR (synchronize), więc osobny wyzwalacz push jest zbędny
+# i powodowałby podwójne przebiegi.
 #
-# PR do main (z release/X.Y.Z, w dniu wydania) nie uruchamia żadnego joba: zawartość gałęzi
-# wersji przeszła testy w drodze na nią. Workflow startuje na nim mimo to, a joby pomija
-# warunek if. Pominięty job raportuje sukces, więc ochrona main, która wymaga tych checków,
-# przepuszcza PR wersji. Workflow, który w ogóle by nie wystartował, zostawiłby wymagane
-# checki na „Expected” i PR dałoby się scalić tylko z obejściem ochrony.
+# Na PR do main biegnie tylko job gotowosc, czyli check „gotowość wydania” (#40). Pada, gdy
+# gałąź źródłowa nie jest gałęzią wersji release/X.Y.Z z tego repozytorium albo gdy wynik
+# scalenia nie ma jej numeru w VERSION i sekcji w CHANGELOG.md. Testów na tym PR nie ma:
+# zawartość gałęzi wersji przeszła je w drodze na nią, a develop przy zamknięciu wersji
+# w workflow zamkniecie-wersji.yml. Ten workflow stawia też na nowym commicie gałęzi wersji
+# zielony status „gotowość wydania”, bo jego push tokenem GITHUB_TOKEN tego pliku nie uruchamia.
 #
-# Aby PR-y były faktycznie blokowane przy czerwonych testach, włącz Branch protection
-# na develop i release/** i oznacz te checki jako wymagane.
+# Wzór dla każdego innego joba, także dodanego później: warunek if z github.base_ref != 'main',
+# np. „if: github.event_name == 'workflow_dispatch' || github.base_ref != 'main'”. Na PR do
+# main workflow startuje, a taki job pomija warunek. Pominięty job raportuje sukces, więc
+# ochrona main, która wymaga jego checku, przepuszcza PR wersji. Workflow, który w ogóle by nie
+# wystartował, zostawiłby wymagane checki na „Expected” i PR dałoby się scalić tylko
+# z obejściem ochrony. Warunku w każdym jobie pilnuje test_ci_kolejka_wersji
+# (tests/test_packaging.py).
+#
+# Aby PR-y były faktycznie blokowane, włącz Branch protection na develop i release/**
+# z checkami testów jako wymaganymi, a na main z wymaganym checkiem „gotowość wydania”.
+# Ochrona develop i release/** odrzuci jednak push zamknięcia wersji, chyba że GitHub Actions
+# może ją ominąć; bez tego każdą wersję zamyka się ręcznie (docs/RELEASING.md, „Tests”).
 #
 # Cache (pip, npm, Playwright) zapisany podczas PR należy do zakresu tego PR-a: kolejny PR
 # go nie zobaczy, bo przebieg czyta tylko własny zakres, gałąź bazową i gałąź domyślną.
@@ -31,7 +42,7 @@ on:
     branches:
       - develop
       - 'release/**'
-      # bez testów: tylko po to, żeby pominięte joby zgłosiły wymagane checki (opis wyżej)
+      # tylko gotowość wydania, a pozostałe joby się pomijają (opis wyżej)
       - main
   workflow_dispatch:
 
@@ -52,25 +63,29 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      # Strażnik wersji na PR do release/X.Y.Z (#39). VERSION wyniku scalenia ma numer X.Y.Z
-      # z nazwy gałęzi docelowej, a CHANGELOG.md niepustą sekcję ## [X.Y.Z], tę samą, którą
-      # job release w release.yml bierze do opisu wydania. PR z develop zamykający wersję
-      # niesie nowy numer, a poprawka czekającej wersji (fix/*) i scalenie w przód
-      # z wcześniejszej gałęzi wersji zostawiają numer gałęzi docelowej, więc wszystkie trzy
-      # przechodzą. Pada numer niepodniesiony na develop albo numer innej wersji. Ręczny
-      # start nie ma gałęzi docelowej, więc ten krok się wtedy pomija.
+      # Strażnik wersji (#39). Ten sam krok, z tym samym skryptem, stoi w jobie gotowosc niżej
+      # i w jobie zamknięcia w zamkniecie-wersji.yml (pilnuje tego tests/test_packaging.py).
+      # GALAZ_WERSJI to gałąź wersji, której numer sprawdza: tu gałąź docelowa PR-a do
+      # release/X.Y.Z, tam gałąź źródłowa PR-a do main. VERSION wyniku scalenia ma numer X.Y.Z
+      # z jej nazwy, a CHANGELOG.md niepustą sekcję ## [X.Y.Z], tę samą, którą job release
+      # w release.yml bierze do opisu wydania. Poprawka czekającej wersji (fix/*) i scalenie
+      # w przód z wcześniejszej gałęzi wersji zostawiają numer gałęzi docelowej, a poprawka
+      # produkcji i ręczne zamknięcie wersji go wnoszą, więc przechodzą. Pada numer innej
+      # wersji. Ręczny start nie ma gałęzi docelowej, więc ten krok się wtedy pomija.
       - name: Numer wersji zgodny z gałęzią
         if: github.event_name == 'pull_request' && startsWith(github.base_ref, 'release/')
+        env:
+          GALAZ_WERSJI: ${{ github.base_ref }}
         run: |
           set -euo pipefail
-          VERSION="$(tr -d ' \t\r\n' < VERSION)"
-          EXPECTED="${GITHUB_BASE_REF#release/}"
-          if ! [[ "$EXPECTED" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::PR idzie do $GITHUB_BASE_REF, a gałąź wersji ma postać release/X.Y.Z, np. release/3.3.0."
+          if ! [[ "$GALAZ_WERSJI" =~ ^release/[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$GALAZ_WERSJI nie jest gałęzią wersji: ta ma postać release/X.Y.Z, np. release/3.3.0 (CONTRIBUTING.md, Release rules)."
             exit 1
           fi
+          VERSION="$(tr -d ' \t\r\n' < VERSION)"
+          EXPECTED="${GALAZ_WERSJI#release/}"
           if [ "$VERSION" != "$EXPECTED" ]; then
-            echo "::error file=VERSION::VERSION ma '$VERSION', a PR idzie do $GITHUB_BASE_REF. Numer musi być równy X.Y.Z z nazwy gałęzi wersji (CONTRIBUTING.md, Release rules: zasada 3 przy zamknięciu wersji, zasada 10 przy poprawce produkcji)."
+            echo "::error file=VERSION::VERSION ma '$VERSION', a gałąź wersji to $GALAZ_WERSJI. Numer musi być równy X.Y.Z z jej nazwy: wnosi go zamknięcie wersji albo poprawka produkcji (CONTRIBUTING.md, Release rules, zasady 3 i 10)."
             exit 1
           fi
           SECTION="$(awk -v ver="$VERSION" '
@@ -83,7 +98,7 @@ jobs:
             echo "::error file=CHANGELOG.md::CHANGELOG.md nie ma sekcji ## [$VERSION] albo jest ona pusta. Z niej powstaje opis wydania i szkic posta BMC (docs/RELEASING.md, How to release)."
             exit 1
           fi
-          echo "VERSION $VERSION zgodny z gałęzią $GITHUB_BASE_REF, sekcja ## [$VERSION] w CHANGELOG.md jest." >> "$GITHUB_STEP_SUMMARY"
+          echo "VERSION $VERSION zgodny z gałęzią $GALAZ_WERSJI, sekcja ## [$VERSION] w CHANGELOG.md jest." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
@@ -147,7 +162,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # zakres base..head istnieje tylko w PR, a ręczne uruchomienie nie ma czego sprawdzać;
-    # PR do main nie uruchamia żadnego joba (opis na górze pliku)
+    # na PR do main biegnie tylko gotowość wydania (opis na górze pliku)
     if: github.event_name == 'pull_request' && github.base_ref != 'main'
     steps:
       # pełna historia — commitlint czyta git log base..head
@@ -162,3 +177,53 @@ jobs:
         run: npm install --no-save --no-package-lock @commitlint/cli@21.2.3 @commitlint/config-conventional@21.2.3
       - name: commitlint
         run: npx commitlint --from "${{ github.event.pull_request.base.sha }}" --to "${{ github.event.pull_request.head.sha }}" --verbose
+
+  # Gotowość wydania (#40): jedyny job na PR do main (opis na górze pliku). Przy otwarciu PR-a
+  # z release/X.Y.Z wynik scalenia ma jeszcze numer z main, więc check jest czerwony, dopóki
+  # workflow zamknięcia wersji nie wniesie numeru i nie postawi zielonego statusu o tej samej
+  # nazwie na nowym commicie gałęzi wersji. Każdy późniejszy push do niej (np. scalona
+  # poprawka z zasady 9) uruchamia ten job na nowo. Nazwa joba to nazwa checku wymaganego
+  # na main i kontekst statusu w zamkniecie-wersji.yml: zmiana tylko w obu miejscach naraz.
+  gotowosc:
+    name: gotowość wydania
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      # PR z forka nie przejdzie przez zamknięcie wersji, nawet z gałęzią release/X.Y.Z
+      - name: Gałąź wersji z tego repozytorium
+        env:
+          REPOZYTORIUM_GALEZI: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [ "$REPOZYTORIUM_GALEZI" != "$GITHUB_REPOSITORY" ]; then
+            echo "::error::PR do main przychodzi z $REPOZYTORIUM_GALEZI, a do main idą tylko gałęzie wersji z $GITHUB_REPOSITORY (CONTRIBUTING.md, Release rules, zasada 1)."
+            exit 1
+          fi
+      # ten sam strażnik co w jobie backend, dla gałęzi źródłowej PR-a
+      - name: Numer wersji zgodny z gałęzią
+        env:
+          GALAZ_WERSJI: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$GALAZ_WERSJI" =~ ^release/[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$GALAZ_WERSJI nie jest gałęzią wersji: ta ma postać release/X.Y.Z, np. release/3.3.0 (CONTRIBUTING.md, Release rules)."
+            exit 1
+          fi
+          VERSION="$(tr -d ' \t\r\n' < VERSION)"
+          EXPECTED="${GALAZ_WERSJI#release/}"
+          if [ "$VERSION" != "$EXPECTED" ]; then
+            echo "::error file=VERSION::VERSION ma '$VERSION', a gałąź wersji to $GALAZ_WERSJI. Numer musi być równy X.Y.Z z jej nazwy: wnosi go zamknięcie wersji albo poprawka produkcji (CONTRIBUTING.md, Release rules, zasady 3 i 10)."
+            exit 1
+          fi
+          SECTION="$(awk -v ver="$VERSION" '
+            BEGIN { header = "## [" ver "]" }
+            substr($0, 1, length(header)) == header { grab=1; next }
+            grab && /^## / { exit }
+            grab { print }
+          ' CHANGELOG.md)"
+          if [ -z "${SECTION//[[:space:]]/}" ]; then
+            echo "::error file=CHANGELOG.md::CHANGELOG.md nie ma sekcji ## [$VERSION] albo jest ona pusta. Z niej powstaje opis wydania i szkic posta BMC (docs/RELEASING.md, How to release)."
+            exit 1
+          fi
+          echo "VERSION $VERSION zgodny z gałęzią $GALAZ_WERSJI, sekcja ## [$VERSION] w CHANGELOG.md jest." >> "$GITHUB_STEP_SUMMARY"
