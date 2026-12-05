@@ -178,16 +178,25 @@ def test_instalator_przyjmuje_pliki_tylko_z_wydan_repozytorium():
     odpytuje. GitHub nie rozróżnia wielkości liter w nazwie właściciela i repozytorium, a API
     zwraca postać kanoniczną (Mysttic/tunnelbox): porównanie z rozróżnianiem wielkości liter
     odrzuciłoby każdą paczkę, gdyby zapis w skrypcie i w API się rozjechały, i przycisk
-    „Zaktualizuj" przestałby działać wszystkim naraz."""
+    „Zaktualizuj" przestałby działać wszystkim naraz.
+
+    Adres API jest parametrem z produkcyjną wartością domyślną (test z atrapą na localhost,
+    Mysttic/tunnelbox#21), a prefiks pobierania nie: z podstawionego API plik też przyjdzie
+    tylko ze strony wydań."""
     assert (
         "$downloadUrl.StartsWith($DownloadPrefix, [StringComparison]::OrdinalIgnoreCase)" in LAUNCHER
     )
-    api = re.search(r"^\$ReleasesApi = 'https://api\.github\.com/repos/([^/']+/[^/']+)/releases", LAUNCHER, re.M)
+    parametry = re.search(r"^param\((.*?)^\)$", LAUNCHER, re.M | re.S)
+    assert parametry, "brak bloku param"
+    api = re.search(r"^    \[string\]\$ReleasesApi = 'https://api\.github\.com/repos/([^/']+/[^/']+)/releases",
+                    parametry.group(1), re.M)
     pobieranie = re.search(
         r"^\$DownloadPrefix = 'https://github\.com/([^/']+/[^/']+)/releases/download/'$", LAUNCHER, re.M
     )
     assert api and pobieranie, "brak adresu API albo prefiksu pobierania"
     assert api.group(1) == pobieranie.group(1) == REPO
+    assert "DownloadPrefix" not in parametry.group(1)
+    assert "$ReleasesApi =" not in LAUNCHER[parametry.end():], "skrypt nadpisuje parametr z adresem API"
 
 
 def test_start_nie_cofa_wersji():
