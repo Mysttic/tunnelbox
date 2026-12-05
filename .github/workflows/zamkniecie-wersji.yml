@@ -1,0 +1,222 @@
+name: Zamknięcie wersji
+
+# Zamknięcie wersji przy otwarciu PR-a z release/X.Y.Z do main (Mysttic/tunnelbox#40,
+# CONTRIBUTING.md, zasada 3). Ten PR otwiera się jako szkic, a workflow wnosi na gałąź wersji
+# jej numer, sekcję changelogu i cały develop:
+#
+# 1. commit numeru na wierzchu develop: VERSION dostaje X.Y.Z, a „## [Unreleased]”
+#    w CHANGELOG.md staje się „## [X.Y.Z]”, bez daty (dzień wydania należy do Mysttic);
+# 2. scalenie tego commitu do release/X.Y.Z, czyli całego develop z numerem;
+# 3. strażnik wersji (VERSION równy X.Y.Z z nazwy gałęzi, niepusta sekcja ## [X.Y.Z])
+#    i te same testy co w ci.yml, na wyniku scalenia;
+# 4. jeden git push --atomic: develop dostaje commit numeru, release/X.Y.Z scalenie. Gdy
+#    któraś z gałęzi ruszyła w trakcie biegu, push nie zmienia żadnej;
+# 5. status „gotowość wydania” na scaleniu. Push tokenem GITHUB_TOKEN nie uruchamia innych
+#    workflow, więc job gotowości z ci.yml sam na tym commicie nie pobiegnie;
+# 6. wpis „Post BMC” w kalendarzu Notion z linkiem do tego PR-a (post-bmc.yml). Job post-bmc
+#    w release.yml znajduje go po wydaniu po tytule i drugiego nie dodaje. Przypomnienie
+#    o dniu wydania Mysttic zakłada w kalendarzu sam: żaden workflow nie zakłada wpisu
+#    „Merge PR”.
+#
+# Kroki 1, 2 i 4 to .github/scripts/zamkniecie-wersji.py (test na lokalnych repozytoriach git:
+# tests/test_zamkniecie_wersji.py), a strażnik wersji to ten sam krok co w ci.yml.
+#
+# Gałąź, której VERSION ma już numer z jej nazwy, zostaje bez zmian: poprawka produkcji
+# (zasada 10) przychodzi z własnym numerem, a drugi PR po nieudanym wydaniu niesie numer
+# pierwszego. Wtedy workflow robi tylko wpis „Post BMC”, jeśli go jeszcze nie ma.
+#
+# Błąd w krokach 1 do 4 niczego nie wypycha, a podsumowanie joba podaje przyczynę. Poprawka
+# idzie do develop zwykłym PR-em, potem PR do main trzeba zamknąć i otworzyć ponownie. Samo
+# „Re-run” po udanym pushu nie da statusu z kroku 5, bo bieg zastaje numer na gałęzi i pomija
+# kroki 1 do 5; zamknięcie i ponowne otwarcie PR-a uruchamia wtedy job gotowości z ci.yml.
+#
+# Tylko GITHUB_TOKEN, bez osobistego tokenu i aplikacji GitHub: kolejka wersji nie dopuszcza
+# w repozytorium tokenu do scalania ani do zapisu na main. Żaden krok nie pisze na main.
+# GITHUB_TOKEN nie dostaje uprawnienia workflows, więc GitHub może odrzucić push wersji, która
+# zmienia pliki w .github/workflows; skrypt mówi wtedy, że tę wersję zamyka się ręcznie
+# (CONTRIBUTING.md, zasada 3, „By hand”).
+#
+# PR do main bierze workflow z wyniku scalenia, a gałąź wersji w chwili otwarcia to main albo
+# czekająca wersja z pustym commitem otwierającym. Biegnie więc ten plik w postaci z nich:
+# wersję, która go wnosi, zamyka się jeszcze ręcznie, a zmiana tutaj działa od następnej.
+on:
+  pull_request:
+    types: [opened, reopened]
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Jedno zamknięcie naraz: każde wypycha commit do develop.
+concurrency:
+  group: zamkniecie-wersji
+  cancel-in-progress: false
+
+jobs:
+  zamkniecie:
+    name: Numer, changelog i testy
+    # Tylko gałęzie wersji z tego repozytorium. PR do main z innej gałęzi zatrzymuje job
+    # gotowości z ci.yml (zasada 1).
+    if: startsWith(github.head_ref, 'release/') && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    # Testy z ci.yml mają razem do 30 minut; reszta to git.
+    timeout-minutes: 40
+    # Push do develop i gałęzi wersji oraz status na commicie.
+    permissions:
+      contents: write
+      statuses: write
+    outputs:
+      wersja: ${{ steps.przygotowanie.outputs.wersja }}
+    steps:
+      # Pełna historia: scalenie develop do gałęzi wersji. Token z checkoutu wypycha w kroku 4.
+      - name: Pobierz gałąź wersji
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+          fetch-depth: 0
+
+      - name: Commit numeru na develop i scalenie do gałęzi wersji
+        id: przygotowanie
+        env:
+          GALAZ: ${{ github.head_ref }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          python3 .github/scripts/zamkniecie-wersji.py przygotuj "$GALAZ"
+
+      # Strażnik wersji: ten sam krok co w jobach backend i gotowosc z ci.yml, dla gałęzi
+      # wersji na wyniku scalenia
+      - name: Numer wersji zgodny z gałęzią
+        id: straznik
+        if: steps.przygotowanie.outputs.zamknieta == 'nie'
+        env:
+          GALAZ_WERSJI: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$GALAZ_WERSJI" =~ ^release/[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$GALAZ_WERSJI nie jest gałęzią wersji: ta ma postać release/X.Y.Z, np. release/3.3.0 (CONTRIBUTING.md, Release rules)."
+            exit 1
+          fi
+          VERSION="$(tr -d ' \t\r\n' < VERSION)"
+          EXPECTED="${GALAZ_WERSJI#release/}"
+          if [ "$VERSION" != "$EXPECTED" ]; then
+            echo "::error file=VERSION::VERSION ma '$VERSION', a gałąź wersji to $GALAZ_WERSJI. Numer musi być równy X.Y.Z z jej nazwy: wnosi go zamknięcie wersji albo poprawka produkcji (CONTRIBUTING.md, Release rules, zasady 3 i 10)."
+            exit 1
+          fi
+          SECTION="$(awk -v ver="$VERSION" '
+            BEGIN { header = "## [" ver "]" }
+            substr($0, 1, length(header)) == header { grab=1; next }
+            grab && /^## / { exit }
+            grab { print }
+          ' CHANGELOG.md)"
+          if [ -z "${SECTION//[[:space:]]/}" ]; then
+            echo "::error file=CHANGELOG.md::CHANGELOG.md nie ma sekcji ## [$VERSION] albo jest ona pusta. Z niej powstaje opis wydania i szkic posta BMC (docs/RELEASING.md, How to release)."
+            exit 1
+          fi
+          echo "VERSION $VERSION zgodny z gałęzią $GALAZ_WERSJI, sekcja ## [$VERSION] w CHANGELOG.md jest." >> "$GITHUB_STEP_SUMMARY"
+
+      # Dalej te same kroki co w jobach backend i frontend z ci.yml (pilnuje tego
+      # tests/test_packaging.py), tylko jeden po drugim na tym samym wyniku scalenia.
+      - name: Python dla testów backendu
+        if: steps.przygotowanie.outputs.zamknieta == 'nie'
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: 'pip'
+          cache-dependency-path: |
+            app/requirements-dev.txt
+            app/requirements.txt
+
+      - name: Instaluj zależności backendu
+        if: steps.przygotowanie.outputs.zamknieta == 'nie'
+        run: pip install -r app/requirements-dev.txt
+
+      - name: pytest
+        if: steps.przygotowanie.outputs.zamknieta == 'nie'
+        run: python -m pytest tests -q
+
+      - name: Node dla testów e2e
+        if: steps.przygotowanie.outputs.zamknieta == 'nie'
+        uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+          cache: 'npm'
+          cache-dependency-path: tests/e2e/package-lock.json
+
+      - name: Instaluj zależności e2e
+        if: steps.przygotowanie.outputs.zamknieta == 'nie'
+        working-directory: tests/e2e
+        run: npm ci
+
+      - name: Cache przeglądarek Playwright
+        id: playwright-cache
+        if: steps.przygotowanie.outputs.zamknieta == 'nie'
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('tests/e2e/package-lock.json') }}
+          restore-keys: ${{ runner.os }}-playwright-
+
+      - name: Instaluj przeglądarkę (pełna, gdy brak cache)
+        if: steps.przygotowanie.outputs.zamknieta == 'nie' && steps.playwright-cache.outputs.cache-hit != 'true'
+        working-directory: tests/e2e
+        run: npx playwright install --with-deps chromium
+
+      - name: Doinstaluj zależności systemowe (gdy cache trafił)
+        if: steps.przygotowanie.outputs.zamknieta == 'nie' && steps.playwright-cache.outputs.cache-hit == 'true'
+        working-directory: tests/e2e
+        run: npx playwright install-deps chromium
+
+      - name: Playwright test
+        if: steps.przygotowanie.outputs.zamknieta == 'nie'
+        working-directory: tests/e2e
+        run: npx playwright test
+
+      - name: develop i gałąź wersji jednym pushem
+        id: wypchniecie
+        if: steps.przygotowanie.outputs.zamknieta == 'nie'
+        env:
+          GALAZ: ${{ github.head_ref }}
+          DEVELOP: ${{ steps.przygotowanie.outputs.develop }}
+          SCALENIE: ${{ steps.przygotowanie.outputs.scalenie }}
+        run: python3 .github/scripts/zamkniecie-wersji.py wypchnij "$GALAZ" "$DEVELOP" "$SCALENIE"
+
+      - name: Status gotowość wydania
+        if: steps.przygotowanie.outputs.zamknieta == 'nie'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WERSJA: ${{ steps.przygotowanie.outputs.wersja }}
+          SCALENIE: ${{ steps.przygotowanie.outputs.scalenie }}
+        run: |
+          if ! gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$SCALENIE" \
+              -f state=success \
+              -f context='gotowość wydania' \
+              -f description="Numer $WERSJA i testy zielone (Zamknięcie wersji)" \
+              -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > /dev/null; then
+            echo "::error::Status gotowość wydania nie powstał."
+            echo "**Status gotowość wydania nie powstał**, choć develop i gałąź wersji są już wypchnięte. Zamknij i otwórz ponownie PR do main: job gotowości z ci.yml sprawdzi numer sam, a ten workflow zastanie numer na gałęzi i zrobi tylko wpis „Post BMC”." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "Status gotowość wydania na $SCALENIE: wersja $WERSJA czeka na dzień wydania." >> "$GITHUB_STEP_SUMMARY"
+
+      # Kroki skryptu podają przyczynę błędu same; tu zostają strażnik, testy i ich przygotowanie.
+      - name: Przyczyna w podsumowaniu
+        if: failure() && steps.przygotowanie.outcome == 'success' && steps.wypchniecie.outcome == 'skipped'
+        run: echo "**Zamknięcie wersji zatrzymane, nic nie trafiło do origin.** Strażnik wersji albo testy z ci.yml na wyniku scalenia nie przeszły (szczegóły w krokach wyżej). Poprawka idzie do develop zwykłym PR-em, potem zamknij i otwórz ponownie PR do main." >> "$GITHUB_STEP_SUMMARY"
+
+  # Wpis „Post BMC” w kalendarzu Notion z linkiem do tego PR-a i changelogiem z gałęzi wersji
+  # (post-bmc.yml, docs/RELEASING.md). Biegnie po udanym zamknięciu albo gdy gałąź miała już
+  # numer. Błąd Notion kończy się ostrzeżeniem, zamknięcie wersji zostaje zielone.
+  post-bmc:
+    name: Szkic posta BMC w Notion
+    needs: zamkniecie
+    permissions:
+      contents: read
+    uses: ./.github/workflows/post-bmc.yml
+    with:
+      version: ${{ needs.zamkniecie.outputs.wersja }}
+      link: ${{ github.event.pull_request.html_url }}
+      ref: ${{ github.head_ref }}
+    secrets:
+      NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+      NOTION_CALENDAR_DATA_SOURCE_ID: ${{ secrets.NOTION_CALENDAR_DATA_SOURCE_ID }}

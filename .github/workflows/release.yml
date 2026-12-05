@@ -21,7 +21,8 @@ name: Release
 #   dockerhub      : kopia tych samych tagów z GHCR na Docker Hub (bez ponownego budowania)
 #                    i opis repozytorium z README; tylko gdy są sekrety DOCKERHUB_*.
 #                    Awaria Docker Hub (np. wygasły token) nie wstrzymuje wydania.
-#   post-bmc       : szkic posta Buy Me a Coffee w kalendarzu Notion (post-bmc.yml). Błąd
+#   post-bmc       : szkic posta Buy Me a Coffee w kalendarzu Notion (post-bmc.yml), zwykle
+#                    już z zamknięcia wersji, więc ten job go tylko znajduje. Błąd
 #                    Notion nie wstrzymuje wydania i nie zakłada zgłoszenia.
 #   report-failure : gdy któryś z jobów wydania (wszystkie poza post-bmc) padnie albo
 #                    przekroczy limit czasu, zakłada zgłoszenie „Release vX.Y.Z failed"
@@ -429,9 +430,12 @@ jobs:
   # Szkic posta Buy Me a Coffee o tym wydaniu jako wpis w kalendarzu Notion „🎸 Zadania”
   # (Mysttic/tunnelbox#16). Osobny workflow, a nie zdarzenie release: published, bo wydanie
   # tworzy GITHUB_TOKEN, a jego zdarzenia nie uruchamiają innych workflow; ten sam workflow
-  # da się uruchomić ręcznie dla istniejącego wydania. Błąd Notion kończy się ostrzeżeniem,
-  # wydanie zostaje zielone, a report-failure na ten job nie czeka. Workflow dostaje tylko
-  # dwa sekrety Notion.
+  # da się uruchomić ręcznie dla istniejącego wydania. Wpis powstaje zwykle już przy
+  # zamknięciu wersji (zamkniecie-wersji.yml, Mysttic/tunnelbox#40), z linkiem do PR-a do
+  # main: ten job znajduje go po tytule i drugiego nie dodaje, a zakłada go, gdy zamknięcie
+  # go nie zrobiło (wersja zamknięta ręcznie, błąd Notion). Błąd Notion kończy się
+  # ostrzeżeniem, wydanie zostaje zielone, a report-failure na ten job nie czeka. Workflow
+  # dostaje tylko dwa sekrety Notion.
   post-bmc:
     name: Szkic posta BMC w Notion
     needs: [version, release]

@@ -663,15 +663,115 @@ def test_szkic_posta_bmc_po_wydaniu():
     assert re.search(r"^exit 0$", skrypt, re.M), "błąd Notion ma kończyć skrypt ostrzeżeniem"
     assert (ROOT / ".github" / "scripts" / "post-bmc-test.ps1").is_file()
 
+    # Wpis przed wydaniem (Mysttic/tunnelbox#40): link to adres PR-a wydania do pola Link,
+    # a ref to gałąź wersji, z której przychodzi CHANGELOG.md z sekcją tej wersji
+    wywolanie = re.search(r"^  workflow_call:\n(.*?)^  \w", kod, re.M | re.S).group(1)
+    assert re.findall(r"^      (\w+):$", wywolanie, re.M) == [
+        "version", "link", "ref", "NOTION_TOKEN", "NOTION_CALENDAR_DATA_SOURCE_ID"]
+    assert "ref: ${{ inputs.ref }}" in kod
+    assert "LINK: ${{ inputs.link }}" in kod
+    assert "if ($env:LINK) { $options.PullRequestUrl = $env:LINK }" in kod
+    assert "[string]$PullRequestUrl" in skrypt
+    # przed wydaniem skrypt nie pyta GitHuba o wydanie, którego jeszcze nie ma
+    glowna = funkcja(skrypt, "Invoke-Main")
+    assert glowna.index("if ($PullRequestUrl)") < glowna.index("Get-Release")
+
+
+ZAMKNIECIE = tekst(".github/workflows/zamkniecie-wersji.yml")
+
+
+def test_zamkniecie_wersji_przy_otwarciu_pr_z_galezi_wersji_do_main():
+    """Otwarcie i ponowne otwarcie PR-a z release/X.Y.Z do main domyka wersję
+    (Mysttic/tunnelbox#40): numer na develop, scalenie do gałęzi wersji, strażnik i testy,
+    jeden push obu gałęzi, status gotowości i wpis „Post BMC”. Jedno zamknięcie naraz, bez
+    anulowania, bo każde wypycha commit do develop. Tylko GITHUB_TOKEN, prawo zapisu ma
+    tylko job zamknięcia, a nic nie trafia na main."""
+    kod = bez_komentarzy(ZAMKNIECIE)
+    on = re.search(r"^on:\n(.*?)^\S", kod, re.M | re.S).group(1)
+    assert re.findall(r"^  (\w+):", on, re.M) == ["pull_request"]
+    assert "    types: [opened, reopened]\n" in on
+    assert "    branches: [main]\n" in on
+    assert re.search(r"^permissions:\n  contents: read$", kod, re.M)
+    assert re.search(r"^concurrency:\n  group: zamkniecie-wersji\n  cancel-in-progress: false$", kod, re.M)
+    assert joby(ZAMKNIECIE) == ["zamkniecie", "post-bmc"]
+
+    zamkniecie = job(ZAMKNIECIE, "zamkniecie")
+    assert ("    if: startsWith(github.head_ref, 'release/') && "
+            "github.event.pull_request.head.repo.full_name == github.repository\n") in zamkniecie
+    assert re.search(r"^    permissions:\n      contents: write\n      statuses: write\n    \w", zamkniecie, re.M)
+    assert "fetch-depth: 0" in zamkniecie
+    # kolejność kroków: nic nie idzie do origin przed strażnikiem i testami
+    kolejnosc = [
+        'zamkniecie-wersji.py przygotuj "$GALAZ"',
+        'EXPECTED="${GALAZ_WERSJI#release/}"',
+        "python -m pytest tests -q",
+        "npx playwright test",
+        'zamkniecie-wersji.py wypchnij "$GALAZ" "$DEVELOP" "$SCALENIE"',
+        'gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$SCALENIE"',
+    ]
+    miejsca = [zamkniecie.find(fragment) for fragment in kolejnosc]
+    assert -1 not in miejsca and miejsca == sorted(miejsca), dict(zip(kolejnosc, miejsca))
+    # wszystko po przygotowaniu pomija gałąź, która ma już numer (wtedy tylko wpis w Notion)
+    for k in kroki(zamkniecie)[3:]:
+        if "Przyczyna w podsumowaniu" not in k:
+            assert "if: steps.przygotowanie.outputs.zamknieta == 'nie'" in k, k
+    # kontekst statusu to nazwa joba gotowości z ci.yml, czyli checku wymaganego na main
+    assert f"-f context='{GOTOWOSC}'" in zamkniecie
+
+    # tylko GITHUB_TOKEN: żadnego tokenu w checkoucie i żadnych sekretów poza dwoma Notion
+    assert not re.search(r"^\s+token:", kod, re.M)
+    assert set(re.findall(r"secrets\.(\w+)", kod)) == {"NOTION_TOKEN", "NOTION_CALENDAR_DATA_SOURCE_ID"}
+    skrypt = tekst(".github/scripts/zamkniecie-wersji.py")
+    assert "refs/heads/main" not in kod + skrypt
+    assert '"push", "--atomic"' in skrypt
+    assert 'f"{develop}:refs/heads/develop"' in skrypt and 'f"{merge}:refs/heads/{branch}"' in skrypt
+
+    post = job(ZAMKNIECIE, "post-bmc")
+    assert "    needs: zamkniecie\n" in post
+    assert "uses: ./.github/workflows/post-bmc.yml" in post
+    assert "version: ${{ needs.zamkniecie.outputs.wersja }}" in post
+    assert "link: ${{ github.event.pull_request.html_url }}" in post
+    assert "ref: ${{ github.head_ref }}" in post
+    assert re.search(r"^    permissions:\n      contents: read$", post, re.M)
+
+
+def test_zamkniecie_wersji_testuje_jak_ci():
+    """Na wyniku scalenia biegną strażnik wersji i te same testy co w ci.yml: każda linia kroków
+    jobów backend i frontend (akcje w tych samych wersjach, ich parametry i polecenia) stoi też
+    w jobie zamknięcia. Nazwy i warunki kroków mogą być inne, a strażnik dostaje tu gałąź
+    źródłową PR-a do main zamiast docelowej PR-a do release/X.Y.Z."""
+    zamkniecie = job(ZAMKNIECIE, "zamkniecie")
+    linie = {linia.strip().removeprefix("- ") for linia in zamkniecie.splitlines()}
+    for nazwa in ("backend", "frontend"):
+        for k in kroki(job(CI, nazwa))[1:]:
+            for linia in k.splitlines():
+                linia = linia.strip().removeprefix("- ")
+                if linia and not linia.startswith(("name:", "id:", "if:", "GALAZ_WERSJI:")):
+                    assert linia in linie, f"{nazwa}: {linia}"
+    straznik = krok(zamkniecie, STRAZNIK_WERSJI)
+    assert "          GALAZ_WERSJI: ${{ github.head_ref }}\n" in straznik
+    assert skrypt_kroku(straznik) == skrypt_kroku(krok(job(CI, "backend"), STRAZNIK_WERSJI))
+
+
+@pytest.mark.parametrize("plik", sorted((ROOT / ".github" / "workflows").glob("*.yml"))
+                         + sorted((ROOT / ".github" / "scripts").glob("*")),
+                         ids=lambda p: p.name)
+def test_zaden_workflow_nie_zaklada_wpisu_merge_pr(plik):
+    """Przypomnienie o dniu wydania („Merge PR”) Mysttic zakłada w kalendarzu sam
+    (Mysttic/tunnelbox#40): żaden workflow ani skrypt go nie tworzy."""
+    assert "Merge PR" not in bez_komentarzy(plik.read_text(encoding="utf-8-sig"))
+
 
 def test_ci_kolejka_wersji():
     """Kolejka wersji (Mysttic/tunnelbox#39): testy biegną na każdym PR do develop i do
-    release/X.Y.Z, z dowolnej gałęzi źródłowej, a PR do main (z gałęzi wersji, w dniu wydania)
-    nie uruchamia żadnego joba. Workflow startuje na PR do main mimo to: pominięty job
-    raportuje wymaganemu checkowi sukces, a workflow, który nie wystartował, zostawia
-    wymagane checki main na „Expected”. Warunek head_ref == 'develop' przepuściłby bez testów
-    poprawki (fix/*) i scalenia w przód. Nazwy jobów są nazwami checków wymaganych w ochronie
-    gałęzi: po zmianie nazwy wymagany check nigdy nie przychodzi i PR-a nie da się scalić."""
+    release/X.Y.Z, z dowolnej gałęzi źródłowej, a na PR do main (z gałęzi wersji) biegnie tylko
+    gotowość wydania (#40). Każdy inny job, także dodany później, ma w warunku
+    github.base_ref != 'main'. Workflow startuje na PR do main mimo to: pominięty job raportuje
+    wymaganemu checkowi sukces, a workflow, który nie wystartował, zostawia wymagane checki
+    main na „Expected”. Warunek head_ref == 'develop' przepuściłby bez testów poprawki (fix/*)
+    i scalenia w przód, więc gałąź źródłową sprawdza tylko gotowość wydania. Nazwy jobów są
+    nazwami checków wymaganych w ochronie gałęzi: po zmianie nazwy wymagany check nigdy nie
+    przychodzi i PR-a nie da się scalić."""
     kod = bez_komentarzy(CI)
     on = re.search(r"^on:\n(.*?)^\S", kod, re.M | re.S)
     assert on, "brak sekcji on: w ci.yml"
@@ -681,19 +781,28 @@ def test_ci_kolejka_wersji():
     assert galezie == ["develop", "release/**", "main"]
     assert "paths" not in on.group(1) and "types" not in on.group(1)
     assert re.search(r"^  workflow_dispatch:\s*$", on.group(1), re.M)
-    assert "head_ref" not in kod and "head.ref" not in kod
+    assert "head_ref" not in on.group(1) and "head.ref" not in on.group(1)
+    for nazwa in joby(CI):
+        if nazwa != "gotowosc":
+            assert "head_ref" not in job(CI, nazwa) and "head.ref" not in job(CI, nazwa), nazwa
     for nazwa in ("backend", "frontend"):
         assert re.search(r"^    if: github\.event_name == 'workflow_dispatch' "
                          r"\|\| github\.base_ref != 'main'$", job(CI, nazwa), re.M), nazwa
-    # na PR do main nie biegnie żaden job
+    # na PR do main biegnie tylko gotowość wydania
+    assert "gotowosc" in joby(CI)
     for nazwa in joby(CI):
-        assert re.search(r"^    if: .*github\.base_ref != 'main'$", job(CI, nazwa), re.M), nazwa
+        if nazwa != "gotowosc":
+            assert re.search(r"^    if: .*github\.base_ref != 'main'$", job(CI, nazwa), re.M), nazwa
+    assert re.search(r"^    if: github\.event_name == 'pull_request' && github\.base_ref == 'main'$",
+                     job(CI, "gotowosc"), re.M)
     assert "name: Testy backendu (pytest)" in CI
     assert "name: Testy e2e (Playwright)" in CI
     assert "name: Konwencja commitów (commitlint)" in CI
+    assert f"name: {GOTOWOSC}" in CI
 
 
 STRAZNIK_WERSJI = "Numer wersji zgodny z gałęzią"
+GOTOWOSC = "gotowość wydania"
 
 
 def test_straznik_wersji_na_pr_do_release():
@@ -705,7 +814,8 @@ def test_straznik_wersji_na_pr_do_release():
     straznik = krok(backend, STRAZNIK_WERSJI)
     assert re.search(r"^        if: github\.event_name == 'pull_request' "
                      r"&& startsWith\(github\.base_ref, 'release/'\)$", straznik, re.M)
-    assert 'EXPECTED="${GITHUB_BASE_REF#release/}"' in skrypt_kroku(straznik)
+    assert "          GALAZ_WERSJI: ${{ github.base_ref }}\n" in straznik
+    assert 'EXPECTED="${GALAZ_WERSJI#release/}"' in skrypt_kroku(straznik)
     kolejne = kroki(backend)
     assert kolejne.index(straznik) < next(i for i, k in enumerate(kolejne) if "setup-python" in k)
 
@@ -751,10 +861,15 @@ A short summary of the version.
                  "# Changelog\n\n## [3.3.0]\n\n## [3.2.0] - 2026-11-26\n\n- **Older.**\n",
                  False, id="pusta-sekcja-wersji"),
     pytest.param("release/next", "3.3.0\n", CHANGELOG_WERSJI, False, id="galaz-bez-numeru"),
+    # na PR do main gałąź źródłowa może być dowolna
+    pytest.param("develop", "3.3.0\n", CHANGELOG_WERSJI, False, id="develop"),
+    pytest.param("3.3.0", "3.3.0\n", CHANGELOG_WERSJI, False, id="numer-bez-release"),
+    pytest.param("hotfix/release/3.3.0", "3.3.0\n", CHANGELOG_WERSJI, False, id="release-w-srodku-nazwy"),
 ])
 def test_straznik_wersji_na_sucho(tmp_path, galaz, wersja, changelog, przechodzi):
     """Krok strażnika z ci.yml uruchomiony tak jak na runnerze: w katalogu z VERSION
-    i CHANGELOG.md wyniku scalenia, z GITHUB_BASE_REF gałęzi docelowej PR-a."""
+    i CHANGELOG.md wyniku scalenia, z gałęzią wersji w GALAZ_WERSJI (docelową PR-a do
+    release/X.Y.Z, źródłową PR-a do main)."""
     skrypt = tmp_path / "straznik.sh"
     skrypt.write_text(skrypt_kroku(krok(job(CI, "backend"), STRAZNIK_WERSJI)),
                       encoding="utf-8", newline="\n")
@@ -763,7 +878,7 @@ def test_straznik_wersji_na_sucho(tmp_path, galaz, wersja, changelog, przechodzi
     podsumowanie = tmp_path / "podsumowanie.md"
     wynik = subprocess.run([bash_posix(), str(skrypt)], cwd=tmp_path, capture_output=True,
                            text=True, encoding="utf-8",
-                           env={**os.environ, "GITHUB_BASE_REF": galaz,
+                           env={**os.environ, "GALAZ_WERSJI": galaz,
                                 "GITHUB_STEP_SUMMARY": str(podsumowanie)})
     if przechodzi:
         assert wynik.returncode == 0, wynik.stdout + wynik.stderr
@@ -771,6 +886,54 @@ def test_straznik_wersji_na_sucho(tmp_path, galaz, wersja, changelog, przechodzi
     else:
         assert wynik.returncode != 0
         assert "::error" in wynik.stdout, wynik.stdout + wynik.stderr
+
+
+def test_gotowosc_wydania_na_pr_do_main():
+    """Na PR do main biegnie tylko gotowość wydania (Mysttic/tunnelbox#40): gałąź źródłowa
+    z tego repozytorium i strażnik wersji dla niej, ten sam co w jobie backend. Nazwa joba to
+    kontekst zielonego statusu, który stawia zamknięcie wersji: inna nazwa zostawiłaby
+    wymagany check main bez wyniku."""
+    gotowosc = job(CI, "gotowosc")
+    assert re.search(rf"^    name: {GOTOWOSC}$", gotowosc, re.M)
+    assert f"-f context='{GOTOWOSC}'" in job(ZAMKNIECIE, "zamkniecie")
+    assert [re.search(r"^      - (?:name|uses): (.+)$", k, re.M).group(1) for k in kroki(gotowosc)[1:]] == [
+        "actions/checkout@v4", "Gałąź wersji z tego repozytorium", STRAZNIK_WERSJI]
+    repozytorium = krok(gotowosc, "Gałąź wersji z tego repozytorium")
+    assert "REPOZYTORIUM_GALEZI: ${{ github.event.pull_request.head.repo.full_name }}" in repozytorium
+    straznik = krok(gotowosc, STRAZNIK_WERSJI)
+    assert "          GALAZ_WERSJI: ${{ github.head_ref }}\n" in straznik
+    assert "if:" not in repozytorium + straznik
+    assert skrypt_kroku(straznik) == skrypt_kroku(krok(job(CI, "backend"), STRAZNIK_WERSJI))
+
+
+CHANGELOG_PRZED_ZAMKNIECIEM = "# Changelog\n\n## [3.2.0] - 2026-11-26\n\n### Changed\n- **Something older.**\n"
+
+
+@pytest.mark.skipif(bash_posix() is None, reason="brak basha (na Windows: z Git for Windows)")
+@pytest.mark.parametrize("glowa, repozytorium, wersja, changelog, przechodzi", [
+    # przy otwarciu PR-a gałąź wersji ma numer i changelog z main (pusty commit otwierający)
+    pytest.param("release/3.3.0", REPO, "3.2.0\n", CHANGELOG_PRZED_ZAMKNIECIEM, False, id="przed-zamknieciem"),
+    pytest.param("release/3.3.0", REPO, "3.3.0\n", CHANGELOG_WERSJI, True, id="po-zamknieciu"),
+    pytest.param("develop", REPO, "3.3.0\n", CHANGELOG_WERSJI, False, id="z-develop"),
+    pytest.param("release/3.3.0", "ktos/tunnelbox", "3.3.0\n", CHANGELOG_WERSJI, False, id="z-forka"),
+])
+def test_gotowosc_wydania_na_sucho(tmp_path, glowa, repozytorium, wersja, changelog, przechodzi):
+    """Kroki joba gotowości po kolei, jak na runnerze, na VERSION i CHANGELOG.md wyniku
+    scalenia: check jest czerwony, dopóki gałąź wersji nie ma swojego numeru, a także dla PR-a
+    do main z innej gałęzi albo z forka."""
+    (tmp_path / "VERSION").write_text(wersja, encoding="utf-8", newline="")
+    (tmp_path / "CHANGELOG.md").write_text(changelog, encoding="utf-8", newline="")
+    env = {**os.environ, "GITHUB_REPOSITORY": REPO, "REPOZYTORIUM_GALEZI": repozytorium,
+           "GALAZ_WERSJI": glowa, "GITHUB_STEP_SUMMARY": str(tmp_path / "podsumowanie.md")}
+    skrypt = tmp_path / "krok.sh"
+    for nazwa in ("Gałąź wersji z tego repozytorium", STRAZNIK_WERSJI):
+        skrypt.write_text(skrypt_kroku(krok(job(CI, "gotowosc"), nazwa)), encoding="utf-8", newline="\n")
+        wynik = subprocess.run([bash_posix(), str(skrypt)], cwd=tmp_path, capture_output=True,
+                               text=True, encoding="utf-8", env=env)
+        if wynik.returncode != 0:
+            assert "::error" in wynik.stdout, wynik.stdout + wynik.stderr
+            break
+    assert (wynik.returncode == 0) == przechodzi, wynik.stdout + wynik.stderr
 
 
 def test_ci_sprawdza_konwencje_commitow():

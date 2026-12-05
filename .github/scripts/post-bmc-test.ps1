@@ -12,6 +12,11 @@
     oraz to, że sekrety nie trafiają do logu. Kończy się kodem 1, gdy któreś sprawdzenie nie przejdzie. Wzór:
     post-bmc-test.ps1 z Chatt (a ten z MystticRock).
 
+    Wpis z zamknięcia wersji (-PullRequestUrl, issue #40): atrapa pamięta wtedy zapisane wpisy i szuka w nich
+    duplikatu po filtrze zapytania, więc test przechodzi drogę wersji: podgląd i wpis przy otwarciu PR-a wydania,
+    ponowne otwarcie PR-a i bieg z wydania, oba bez drugiego wpisu. Zamiast gh stoi atrapa, która zapisuje każde
+    wywołanie: wpis przed wydaniem nie pyta GitHuba o wydanie, a żaden przypadek nie sięga do prawdziwego GitHuba.
+
 .EXAMPLE
     powershell -File .github\scripts\post-bmc-test.ps1
 #>
@@ -32,17 +37,35 @@ $dataSourceDashed = '01234567-89ab-cdef-0123-456789abcdef'
 $dockerHubUrl = 'https://hub.docker.com/r/programistticsolutions/tunnelbox'
 $pageUrl = 'https://mysttic.github.io/Mysttic/tunnelbox/'
 $disclaimer = 'Tunnelbox is an independent project, not affiliated with or endorsed by Fortinet.'
+$pullRequest = 'https://github.com/Mysttic/tunnelbox/pull/50'
 $failures = New-Object System.Collections.Generic.List[string]
 $savedEnvironment = @{}
-foreach ($name in 'GITHUB_STEP_SUMMARY', 'GITHUB_ACTIONS', 'NOTION_TOKEN', 'NOTION_CALENDAR_DATA_SOURCE_ID') {
+foreach ($name in 'GITHUB_STEP_SUMMARY', 'GITHUB_ACTIONS', 'GITHUB_REPOSITORY', 'GITHUB_SERVER_URL', 'NOTION_TOKEN', 'NOTION_CALENDAR_DATA_SOURCE_ID', 'PATH') {
     $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name)
 }
-# Bez maskowania Actions: skrypt wypisałby wtedy formy identyfikatora bazy w poleceniach ::add-mask::
+# Bez maskowania Actions: skrypt wypisałby wtedy formy identyfikatora bazy w poleceniach ::add-mask::. Adres wydania
+# z numeru składa się z domyślnego repozytorium Mysttic/tunnelbox
 $env:GITHUB_ACTIONS = $null
+$env:GITHUB_REPOSITORY = $null
+$env:GITHUB_SERVER_URL = $null
 
 function Write-Utf8([string]$Path, [string]$Text) {
     [System.IO.File]::WriteAllText($Path, $Text, [System.Text.UTF8Encoding]::new($false))
 }
+
+# Atrapa gh na początku PATH: zapisuje argumenty każdego wywołania i kończy się błędem
+$bin = Join-Path $work 'bin'
+New-Item -ItemType Directory -Path $bin | Out-Null
+$ghLog = Join-Path $work 'gh.log'
+if ($env:OS -eq 'Windows_NT') {
+    Write-Utf8 (Join-Path $bin 'gh.cmd') "@echo off`r`necho %*>>`"$ghLog`"`r`nexit /b 1`r`n"
+}
+else {
+    $gh = Join-Path $bin 'gh'
+    Write-Utf8 $gh "#!/bin/sh`necho `"`$*`" >> '$ghLog'`nexit 1`n"
+    chmod +x $gh
+}
+$env:PATH = $bin + [System.IO.Path]::PathSeparator + $env:PATH
 
 function New-Release([string]$Name, [string]$Version, [bool]$Prerelease = $false, [bool]$Draft = $false) {
     $path = Join-Path $work "$Name.json"
@@ -63,9 +86,12 @@ $state = [hashtable]::Synchronized(@{
         Existing = '[]'
         DataSource = $dataSourceDashed
         Requests = [System.Collections.ArrayList]::Synchronized((New-Object System.Collections.ArrayList))
+        Remember = $false
+        Created = [System.Collections.ArrayList]::Synchronized((New-Object System.Collections.ArrayList))
     })
 
-# Atrapa API Notion: zapytanie z „or” to szukanie duplikatu, inne zapytanie to ostatnie Terminy, POST /v1/pages zapis
+# Atrapa API Notion: zapytanie z „or” to szukanie duplikatu, inne zapytanie to ostatnie Terminy, POST /v1/pages zapis.
+# Z Remember atrapa pamięta zapisane wpisy (Link i tytuł) i szukanie duplikatu sprawdza je warunkami z „or”
 $serve = {
     param($Listener, $State)
     while ($Listener.IsListening) {
@@ -94,9 +120,21 @@ $serve = {
             }
             elseif ($path -match '^/v1/data_sources/[^/]+/query$') {
                 $results = if ($body -match '"or"') { $State.Existing } else { $State.Calendar }
+                if ($State.Remember -and $body -match '"or"') {
+                    $same = @(($body | ConvertFrom-Json).filter.and[1].or)
+                    $found = @($State.Created.ToArray() | Where-Object {
+                            $page = $_
+                            @($same | Where-Object { ($_.property -eq 'Link' -and $_.url.equals -eq $page.Link) -or ($_.property -eq 'Zadanie' -and $_.title.equals -eq $page.Title) }).Count -gt 0
+                        })
+                    if ($found.Count) { $results = '[' + (($found | ForEach-Object { '{"object":"page","url":"' + $_.Url + '"}' }) -join ',') + ']' }
+                }
                 $json = '{"object":"list","results":' + $results + ',"has_more":false,"next_cursor":null}'
             }
             elseif ($path -eq '/v1/pages' -and $request.HttpMethod -eq 'POST') {
+                if ($State.Remember) {
+                    $page = $body | ConvertFrom-Json
+                    [void]$State.Created.Add([pscustomobject]@{ Link = $page.properties.Link.url; Title = $page.properties.Zadanie.title[0].text.content; Url = 'https://www.notion.so/atrapa-wpisu' })
+                }
                 $json = '{"object":"page","id":"atrapa","url":"https://www.notion.so/atrapa-wpisu"}'
             }
             else {
@@ -429,6 +467,73 @@ try {
     $before = $failures.Count
     $run = Invoke-PostBmc 'zły numer wersji' @('-Version', '3.0', '-ReleaseJson', $release300)
     Test-That 'ostrzeżenie o postaci X.Y.Z' ($run.Output -match '::warning::.*X\.Y\.Z')
+    Test-Run $run $before
+
+    # Bez -ReleaseJson skrypt pyta gh o wydanie: tu dostaje je atrapa, więc test widzi każde takie pytanie
+    $before = $failures.Count
+    $run = Invoke-PostBmc 'wydanie bez -ReleaseJson: pytanie do atrapy gh' @('-Version', '3.0.0')
+    Test-That 'atrapa gh dostała pytanie o wydanie v3.0.0' ((Test-Path -LiteralPath $ghLog) -and (Get-Content -LiteralPath $ghLog -Raw) -match 'release view v3\.0\.0')
+    Test-That 'ostrzeżenie o błędzie gh' ($run.Output -match '::warning::.*gh release view v3\.0\.0')
+    Test-That 'bez zapytań do Notion' ($run.Requests.Count -eq 0)
+    Test-Run $run $before
+    Remove-Item -LiteralPath $ghLog -ErrorAction SilentlyContinue
+
+    # Droga wersji z issue #40: podgląd i wpis przy otwarciu PR-a wydania, ponowne otwarcie PR-a i bieg z wydania,
+    # oba bez drugiego wpisu. Atrapa pamięta zapisane wpisy, jak kalendarz
+    $state.Remember = $true
+    $state.Created.Clear()
+    $releaseUrl300 = 'https://github.com/Mysttic/tunnelbox/releases/tag/v3.0.0'
+
+    $before = $failures.Count
+    $run = Invoke-PostBmc 'PR wydania 3.0.0: podgląd przed wydaniem' @('-Version', '3.0.0', '-PullRequestUrl', $pullRequest, '-DryRun')
+    Test-That 'bez ostrzeżenia' ($run.Output -notmatch '::warning::')
+    Test-That 'dwa zapytania do bazy, bez zapisu' ($run.Requests.Count -eq 2 -and $run.Pages.Count -eq 0)
+    Test-That 'Link: adres PR-a' ($run.Output -match ('Link:\s+' + [regex]::Escape($pullRequest)))
+    Test-That 'podsumowanie: post po wydaniu' ($run.Summary.Contains('Wpis powstał przy otwarciu PR-a wydania, przed wydaniem.'))
+    Test-Run $run $before
+
+    $before = $failures.Count
+    $run = Invoke-PostBmc 'PR wydania 3.0.0: wpis z zamknięcia wersji' @('-Version', '3.0.0', '-PullRequestUrl', $pullRequest)
+    Test-That 'bez ostrzeżenia' ($run.Output -notmatch '::warning::')
+    Test-That 'jeden zapis wpisu po dwóch zapytaniach' ($run.Requests.Count -eq 3 -and $run.Pages.Count -eq 1)
+    if ($run.Requests.Count -ge 1) {
+        $same = @(($run.Requests[0].Body | ConvertFrom-Json).filter.and[1].or)
+        Test-That 'duplikat: adres PR-a, adres wydania z numeru albo tytuł' ($same.Count -eq 3 -and $same[0].url.equals -eq $pullRequest -and $same[1].url.equals -eq $releaseUrl300 -and $same[2].title.equals -eq 'Post BMC: Tunnelbox 3.0.0')
+    }
+    $page = Get-WrittenPage $run
+    if ($page) {
+        $blocks = @($page.children)
+        $notes = Get-Notes $blocks
+        Test-That 'Zadanie jak przy wydaniu' ($page.properties.Zadanie.title[0].text.content -eq 'Post BMC: Tunnelbox 3.0.0')
+        Test-That 'Link: adres PR-a' ($page.properties.Link.url -eq $pullRequest)
+        Test-That 'Termin według tej samej reguły' ($page.properties.Termin.date.start -eq '2026-12-09')
+        $note = @(Get-Children $blocks[0] | Where-Object { (Get-BlockText $_) -like 'Wpis powstał przy otwarciu PR-a wydania*' })
+        Test-That 'instrukcja: post po wydaniu, z adresem wydania' ($notes.Count -eq 5 -and $note.Count -eq 1 -and (@(Get-LinkUrl $note[0]) -join ' ') -eq $releaseUrl300 -and (Get-BlockText $note[0]).Contains('przenieś wpis na dzień po wydaniu'))
+        Test-Download $blocks
+        Test-PostClean $blocks
+    }
+    Test-Run $run $before
+
+    $before = $failures.Count
+    $run = Invoke-PostBmc 'PR wydania otwarty ponownie' @('-Version', '3.0.0', '-PullRequestUrl', $pullRequest)
+    Test-That 'tylko szukanie duplikatu, bez drugiego wpisu' ($run.Requests.Count -eq 1 -and $run.Pages.Count -eq 0)
+    Test-That 'podsumowanie: wpis już jest' ($run.Summary.Contains('już jest w kalendarzu'))
+    Test-Run $run $before
+
+    $before = $failures.Count
+    $run = Invoke-PostBmc 'bieg z wydania po wpisie z zamknięcia' @('-Version', '3.0.0', '-ReleaseJson', $release300)
+    Test-That 'wpis z zamknięcia znaleziony po tytule, bez drugiego' ($run.Requests.Count -eq 1 -and $run.Pages.Count -eq 0 -and $run.Summary.Contains('już jest w kalendarzu'))
+    Test-That 'w kalendarzu jeden wpis tej wersji' ($state.Created.Count -eq 1)
+    Test-Run $run $before
+
+    Test-That 'wpis przed wydaniem nie pyta GitHuba (atrapa gh bez wywołań)' (-not (Test-Path -LiteralPath $ghLog))
+    $state.Remember = $false
+    $state.Created.Clear()
+
+    $before = $failures.Count
+    $run = Invoke-PostBmc 'PR wydania: adres bez https' @('-Version', '3.0.0', '-PullRequestUrl', 'http://github.com/Mysttic/tunnelbox/pull/50')
+    Test-That 'ostrzeżenie o adresie PR-a' ($run.Output -match '::warning::.*adres PR-a wydania musi zaczynać się od https://')
+    Test-That 'bez zapytań do Notion' ($run.Requests.Count -eq 0)
     Test-Run $run $before
 }
 finally {
