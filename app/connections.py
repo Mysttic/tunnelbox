@@ -62,6 +62,11 @@ PPP_FAIL_RE = re.compile(r"/dev/ppp|Cannot open .*ppp|pppd", re.I)
 ACTIVE_STATES = {"connecting", "connected", "disconnecting"}
 KILL_GRACE_SECONDS = 10
 
+# Katalogi plików pomocniczych tunelu. Są stałymi modułu, żeby testy mogły
+# podstawić katalog tymczasowy w miejsce prawdziwych katalogów kontenera.
+NETNS_ETC_DIR = "/etc/netns"  # ip netns exec podmontowuje stąd resolv.conf w netns
+SSL_CONFIG_DIR = "/tmp"       # config openfortivpn, kasowany po zakończeniu tunelu
+
 
 def vpn_type(profile: dict) -> str:
     """Zwraca typ tunelu: 'ssl' (Forti SSL-VPN) albo 'ipsec'.
@@ -242,7 +247,7 @@ class ConnectionManager:
         openfortivpn relacjonuje postęp na stdout, więc jedna pętla czyta log,
         rozpoznaje w nim błędy i wyłapuje moment wstania tunelu.
         """
-        cfg_path = f"/tmp/vpn_{conn.profile_id}.conf"
+        cfg_path = f"{SSL_CONFIG_DIR}/vpn_{conn.profile_id}.conf"
         connected_seen = False
         try:
             self._write_vpn_config(cfg_path, profile, otp)
@@ -438,8 +443,8 @@ class ConnectionManager:
         _run_quiet(["ip", "netns", "exec", ns, "sysctl", "-w", f"net.ipv4.conf.{veth_ns}.rp_filter=0"])
 
         # DNS w netns: wbudowany DNS Dockera (127.0.0.11) jest tam niedostępny
-        os.makedirs(f"/etc/netns/{ns}", exist_ok=True)
-        with open(f"/etc/netns/{ns}/resolv.conf", "w") as f:
+        os.makedirs(f"{NETNS_ETC_DIR}/{ns}", exist_ok=True)
+        with open(f"{NETNS_ETC_DIR}/{ns}/resolv.conf", "w") as f:
             f.write("nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
 
         _run(["iptables", "-t", "nat", "-A", "POSTROUTING",
@@ -520,7 +525,7 @@ class ConnectionManager:
                     "-s", conn.net30, "-j", "MASQUERADE"])
         _run_quiet(["ip", "netns", "del", conn.ns])
         _run_quiet(["ip", "link", "del", f"veth{conn.index}r"])
-        shutil.rmtree(f"/etc/netns/{conn.ns}", ignore_errors=True)
+        shutil.rmtree(f"{NETNS_ETC_DIR}/{conn.ns}", ignore_errors=True)
         # katalog IPsec trzyma hasło i klucz PSK — kasujemy go razem z tunelem
         shutil.rmtree(ipsec.config_dir(conn.ns), ignore_errors=True)
 
