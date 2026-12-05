@@ -16,9 +16,10 @@ name: tunnelbox-test-ipsec
 
 services:
   tunnelbox:
-    # W CI obraz buduje wcześniejszy krok joba (z cache warstw) i compose bierze gotowy.
-    # Lokalnie buduje go --build z tego repozytorium. Z rejestru nic się nie pobiera.
-    image: tunnelbox:test-ipsec
+    # Ten sam obraz co w teście dymnym (tests/kontener/test-dymny.sh). W CI buduje go krok joba
+    # (z cache warstw joba obraz) i compose bierze gotowy, a lokalnie --build buduje go z tego
+    # repozytorium. Z rejestru nic się nie pobiera.
+    image: tunnelbox:ci
     build:
       context: ../..
     pull_policy: never

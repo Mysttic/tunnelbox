@@ -188,8 +188,13 @@ jobs:
   # Kontenery i drogę ruchu opisuje tests/ipsec/compose.yml, a sam test
   # tests/ipsec/test_tunel_ipsec.py (w jobie backend się pomija, bo nie ma tam kontenerów).
   # SSL-VPN nie ma otwartej bramy zgodnej z FortiGate, więc zostaje przy testach backendu.
+  # Obraz Tunnelboxa to ten z joba obraz: needs: obraz i krok budowy identyczny z tamtym
+  # (pilnuje tego test_ci_tunel_ipsec_na_obrazie_z_joba_obraz w tests/test_packaging.py), więc
+  # wszystkie warstwy przychodzą z cache zapisanego chwilę wcześniej zamiast drugiej budowy.
+  # Obraz, który nie przeszedł testu dymnego, nie dochodzi do testu tunelu.
   ipsec:
     name: Tunel IPsec (strongSwan)
+    needs: obraz
     # jak backend: PR do main nie uruchamia testów
     if: github.event_name == 'workflow_dispatch' || github.base_ref != 'main'
     runs-on: ubuntu-latest
@@ -204,17 +209,15 @@ jobs:
           sudo modprobe -a xfrm_user esp4 || echo "::warning::modprobe xfrm_user esp4 nie przeszedł, zostaje autoładowanie modułów przez jądro"
       - name: Przygotuj buildx
         uses: docker/setup-buildx-action@v3
-      # Obraz linux/amd64 pod nazwą z tests/ipsec/compose.yml (load: true wczytuje go do lokalnego
-      # dockera, więc compose niczego nie buduje ani nie pobiera). Cache warstw w zakresie
-      # domyślnym type=gha, tym samym co job release w release.yml: pierwszy przebieg PR-a bierze
-      # warstwy ostatniego wydania z main. Inny job budujący ten obraz w CI ma używać tego samego
-      # zakresu, wtedy drugi z nich bierze warstwy z cache.
-      - name: Zbuduj obraz Tunnelboxa (z cache warstw)
+      # tunnelbox:ci to obraz, którego szuka tests/ipsec/compose.yml: compose niczego wtedy
+      # nie buduje od nowa ani nie pobiera (buduje tylko mały obraz bramy)
+      - name: Zbuduj obraz linux/amd64 (z cache warstw)
         uses: docker/build-push-action@v6
         with:
           context: .
+          platforms: linux/amd64
           load: true
-          tags: tunnelbox:test-ipsec
+          tags: tunnelbox:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
       # --wait czeka na healthcheck: brama z wczytaną konfiguracją, panel odpowiada na /api/vault
