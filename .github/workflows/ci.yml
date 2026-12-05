@@ -62,7 +62,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Strażnik wersji (#39). Ten sam krok, z tym samym skryptem, stoi w jobie gotowosc niżej
       # i w jobie zamknięcia w zamkniecie-wersji.yml (pilnuje tego tests/test_packaging.py).
       # GALAZ_WERSJI to gałąź wersji, której numer sprawdza: tu gałąź docelowa PR-a do
@@ -125,7 +125,7 @@ jobs:
       run:
         working-directory: tests/e2e
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: "20"
@@ -167,7 +167,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Przygotuj buildx
         uses: docker/setup-buildx-action@v3
       # load: true wczytuje obraz do lokalnego dockera, w którym test uruchamia kontener
@@ -200,7 +200,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Polityki i SA obu stron tunelu trafiają do jądra hosta (XFRM). Moduły zwykle ładują się
       # same przy pierwszym użyciu, tu wprost, żeby ich brak było widać na początku logu.
       - name: Moduły IPsec jądra
@@ -273,7 +273,7 @@ jobs:
       run:
         shell: powershell
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # PSScriptAnalyzer jest w obrazie runnera; gdyby go zabrakło, przypięta wersja z PowerShell Gallery
       - name: Parsowanie i PSScriptAnalyzer
         run: |
@@ -302,7 +302,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # shellcheck jest w obrazie runnera; gdyby go zabrakło, z repozytorium Ubuntu
       - name: shellcheck
         run: |
@@ -328,7 +328,7 @@ jobs:
     if: github.event_name == 'pull_request' && github.base_ref != 'main'
     steps:
       # pełna historia — commitlint czyta git log base..head
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - uses: actions/setup-node@v7
@@ -352,7 +352,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # PR z forka nie przejdzie przez zamknięcie wersji, nawet z gałęzią release/X.Y.Z
       - name: Gałąź wersji z tego repozytorium
         env:
