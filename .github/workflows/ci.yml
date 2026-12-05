@@ -153,6 +153,36 @@ jobs:
       - name: Playwright test
         run: npx playwright test
 
+  # Obraz linux/amd64 i test dymny kontenera (#20): ten sam Dockerfile co wydanie, ale tylko
+  # amd64, więc bez QEMU (arm64 i arm/v7 buduje job images w release.yml). Cache warstw leży
+  # w Actions cache w tym samym, domyślnym zakresie co w jobie release z release.yml, więc PR
+  # czyta warstwy zapisane przy ostatnim wydaniu na main. Test (tests/kontener/test-dymny.sh)
+  # uruchamia kontener jak docker-compose.yml i sprawdza panel, wersję, programy i diagnostykę.
+  # Kolejny job, któremu potrzebny będzie ten obraz: needs: obraz i te same ustawienia budowy
+  # i cache, a wszystkie warstwy przyjdą wtedy z cache zamiast drugiej budowy od zera.
+  obraz:
+    name: Test dymny obrazu (amd64)
+    # jak backend: PR do main nie uruchamia testów
+    if: github.event_name == 'workflow_dispatch' || github.base_ref != 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Przygotuj buildx
+        uses: docker/setup-buildx-action@v3
+      # load: true wczytuje obraz do lokalnego dockera, w którym test uruchamia kontener
+      - name: Zbuduj obraz linux/amd64 (z cache warstw)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: tunnelbox:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Test dymny kontenera
+        run: bash tests/kontener/test-dymny.sh tunnelbox:ci
+
   # Prawdziwy tunel IPsec (#23): Tunnelbox z tego PR-a łączy profil przez API panelu z bramą
   # strongSwan (IKEv2, klucz PSK) i przez przekierowany port rozmawia z serwerem TCP za nią.
   # Kontenery i drogę ruchu opisuje tests/ipsec/compose.yml, a sam test

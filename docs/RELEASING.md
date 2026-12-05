@@ -400,6 +400,9 @@ python -m pytest tests -q
 
 # frontend e2e (Playwright)
 cd tests/e2e && npm ci && npx playwright install chromium && npx playwright test
+
+# container smoke test (Docker): build the image, start a container, check it
+docker build -t tunnelbox:ci . && bash tests/kontener/test-dymny.sh
 ```
 
 For CI to actually **block** a merge, protect `develop` and `release/**` on GitHub (branch
@@ -409,6 +412,13 @@ protection or a ruleset) and mark these checks as required:
   check (`VERSION` equal to the `X.Y.Z` of the branch, a `## [X.Y.Z]` section in
   `CHANGELOG.md`) before the tests;
 - "Testy e2e (Playwright)";
+- "Test dymny obrazu (amd64)": builds the `linux/amd64` image from the `Dockerfile` (no
+  QEMU, layers from the Actions cache the `release` job fills on every release) and runs
+  [`tests/kontener/test-dymny.sh`](../tests/kontener/test-dymny.sh) on it. The container
+  starts as in `docker-compose.yml` (privileged, init); the panel has to answer with the
+  version from `VERSION`, the programs the panel runs have to be in the image, and
+  `/diagnose.sh` has to exit cleanly. The closing workflow does not run it (only pytest and
+  e2e): every change on `develop` passed it on its own pull request;
 - "Tunel IPsec (strongSwan)": a real IPsec tunnel from Tunnelbox built from the pull request
   to a strongSwan gateway, with traffic through a forwarded port (`tests/ipsec`, run it
   locally as [CONTRIBUTING.md](../CONTRIBUTING.md#tests) shows); the closing workflow does
