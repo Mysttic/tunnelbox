@@ -1,6 +1,8 @@
 name: Release
 
-# Release powstaje po scaleniu PR develop -> main (push do main).
+# Release powstaje po scaleniu PR release/X.Y.Z -> main (push do main). Gotowa wersja czeka
+# na swojej gałęzi release/X.Y.Z, a PR do main scala Mysttic w dniu wydania, który sam wybiera
+# (kolejka wersji, CONTRIBUTING.md, „Release rules”). Do main nie trafia nic innego.
 # Numer wersji bierze się z pliku VERSION. Jeśli tag vX.Y.Z już istnieje,
 # workflow kończy się bez tworzenia release — żeby wydać nową wersję, zmień VERSION.
 #
@@ -29,9 +31,12 @@ name: Release
 # Strażnik wersji warunkuje wszystkie kolejne joby, więc push do main bez zmiany VERSION
 # kończy przebieg po kilku sekundach, bez budowania obrazu — o ile tag vX.Y.Z już istnieje.
 # Tag powstaje dopiero w jobie release: gdy images albo release padły, kolejny push do main
-# wyda tę wersję jeszcze raz, z nowego commitu (patrz docs/RELEASING.md). Ręczne uruchomienie
-# z force=true pomija tego strażnika — służy do dokończenia wydania, przy którym tag
-# już powstał (np. po wygaśnięciu tokenu Docker Hub).
+# (drugi PR z tej samej gałęzi wersji, np. z poprawką) wyda tę wersję jeszcze raz, z nowego
+# commitu (patrz docs/RELEASING.md). Ręczne uruchomienie z force=true pomija tego strażnika
+# i służy do dokończenia wydania, przy którym tag już powstał (np. po wygaśnięciu tokenu
+# Docker Hub). Ręcznie uruchamiaj tylko na main: job version nie sprawdza gałęzi, a gałęzie
+# wersji i develop mają przez wiele dni podniesiony numer bez tagu, więc bieg na nich wydałby
+# wersję przed jej dniem.
 
 on:
   push:

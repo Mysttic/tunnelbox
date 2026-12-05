@@ -5,8 +5,12 @@ to, co czytają zainstalowane już panele i instalatory — błąd wychodzi dopi
 """
 
 import json
+import os
 import pathlib
 import re
+import shutil
+import subprocess
+import sys
 
 import pytest
 
@@ -44,6 +48,36 @@ def job(workflow: str, nazwa: str) -> str:
 
 def kroki(job_text: str) -> list[str]:
     return re.split(r"\n(?=      - )", job_text)
+
+
+def krok(job_text: str, nazwa: str) -> str:
+    """Treść jednego kroku joba, po jego nazwie."""
+    for k in kroki(job_text):
+        if re.search(rf"^      - name: {re.escape(nazwa)}$", k, re.M):
+            return k
+    raise AssertionError(f"brak kroku {nazwa}")
+
+
+def skrypt_kroku(krok_text: str) -> str:
+    """Skrypt z bloku „run: |” kroku, bez wcięcia YAML-a."""
+    m = re.search(r"^( *)run: \|\n", krok_text, re.M)
+    assert m, "krok bez run: |"
+    wciecie = len(m.group(1)) + 2
+    linie = []
+    for linia in krok_text[m.end():].splitlines():
+        if linia.strip() and len(linia) - len(linia.lstrip()) < wciecie:
+            break
+        linie.append(linia[wciecie:])
+    return "\n".join(linie) + "\n"
+
+
+def bash_posix() -> str | None:
+    """bash do uruchamiania kroków workflow. Na Windows tylko ten z Git for Windows:
+    bash.exe z System32 to WSL, który nie widzi zmiennych środowiska ani ścieżek Windows."""
+    sciezka = shutil.which("bash")
+    if sciezka and sys.platform == "win32" and "system32" in sciezka.lower():
+        return None
+    return sciezka
 
 
 def funkcja(ps1: str, nazwa: str) -> str:
@@ -630,31 +664,154 @@ def test_szkic_posta_bmc_po_wydaniu():
     assert (ROOT / ".github" / "scripts" / "post-bmc-test.ps1").is_file()
 
 
-def test_ci_dziala_przy_kazdym_pr():
-    """PR-y przychodzą i do develop (dependabot, gałęzie robocze), i do main. Filtr gałęzi
-    albo warunek head_ref == 'develop' przepuściłby część z nich bez testów. Nazwy jobów
-    są nazwami checków wymaganych w ochronie gałęzi — po zmianie nazwy wymagany check nigdy
-    nie przychodzi i PR-a nie da się scalić."""
-    on = re.search(r"^on:\n(.*?)^\S", bez_komentarzy(CI), re.M | re.S)
+def test_ci_kolejka_wersji():
+    """Kolejka wersji (Mysttic/tunnelbox#39): testy biegną na każdym PR do develop i do
+    release/X.Y.Z, z dowolnej gałęzi źródłowej, a PR do main (z gałęzi wersji, w dniu wydania)
+    nie uruchamia żadnego joba. Workflow startuje na PR do main mimo to: pominięty job
+    raportuje wymaganemu checkowi sukces, a workflow, który nie wystartował, zostawia
+    wymagane checki main na „Expected”. Warunek head_ref == 'develop' przepuściłby bez testów
+    poprawki (fix/*) i scalenia w przód. Nazwy jobów są nazwami checków wymaganych w ochronie
+    gałęzi: po zmianie nazwy wymagany check nigdy nie przychodzi i PR-a nie da się scalić."""
+    kod = bez_komentarzy(CI)
+    on = re.search(r"^on:\n(.*?)^\S", kod, re.M | re.S)
     assert on, "brak sekcji on: w ci.yml"
-    assert re.search(r"^  pull_request:\s*$", on.group(1), re.M)
-    assert "branches" not in on.group(1)
-    assert "paths" not in on.group(1)
-    assert "head_ref" not in bez_komentarzy(CI)
+    pr = re.search(r"^  pull_request:\n    branches:\n((?:      - .*\n)+)", on.group(1), re.M)
+    assert pr, "pull_request bez listy branches"
+    galezie = [g.strip("'\"") for g in re.findall(r"^      - (.+)$", pr.group(1), re.M)]
+    assert galezie == ["develop", "release/**", "main"]
+    assert "paths" not in on.group(1) and "types" not in on.group(1)
+    assert re.search(r"^  workflow_dispatch:\s*$", on.group(1), re.M)
+    assert "head_ref" not in kod and "head.ref" not in kod
+    for nazwa in ("backend", "frontend"):
+        assert re.search(r"^    if: github\.event_name == 'workflow_dispatch' "
+                         r"\|\| github\.base_ref != 'main'$", job(CI, nazwa), re.M), nazwa
+    # na PR do main nie biegnie żaden job
+    for nazwa in joby(CI):
+        assert re.search(r"^    if: .*github\.base_ref != 'main'$", job(CI, nazwa), re.M), nazwa
     assert "name: Testy backendu (pytest)" in CI
     assert "name: Testy e2e (Playwright)" in CI
+    assert "name: Konwencja commitów (commitlint)" in CI
+
+
+STRAZNIK_WERSJI = "Numer wersji zgodny z gałęzią"
+
+
+def test_straznik_wersji_na_pr_do_release():
+    """Strażnik wersji (#39): na PR do release/X.Y.Z numer w VERSION wyniku scalenia musi być
+    równy X.Y.Z z nazwy gałęzi docelowej. Krok siedzi w jobie backendu, którego check i tak
+    jest wymagany, przed instalacją zależności, więc zły numer pada od razu. Na PR do develop
+    i przy ręcznym starcie (bez gałęzi docelowej) się pomija."""
+    backend = job(CI, "backend")
+    straznik = krok(backend, STRAZNIK_WERSJI)
+    assert re.search(r"^        if: github\.event_name == 'pull_request' "
+                     r"&& startsWith\(github\.base_ref, 'release/'\)$", straznik, re.M)
+    assert 'EXPECTED="${GITHUB_BASE_REF#release/}"' in skrypt_kroku(straznik)
+    kolejne = kroki(backend)
+    assert kolejne.index(straznik) < next(i for i, k in enumerate(kolejne) if "setup-python" in k)
+
+
+CHANGELOG_WERSJI = """# Changelog
+
+## [3.3.0]
+
+A short summary of the version.
+
+### Added
+- **Something new.**
+
+## [3.2.0] - 2026-11-26
+
+### Changed
+- **Something older.**
+"""
+
+
+@pytest.mark.skipif(bash_posix() is None, reason="brak basha (na Windows: z Git for Windows)")
+@pytest.mark.parametrize("galaz, wersja, changelog, przechodzi", [
+    # PR develop -> release/3.3.0: develop niesie nowy numer i sekcję wersji
+    pytest.param("release/3.3.0", "3.3.0\n", CHANGELOG_WERSJI, True, id="zamkniecie-wersji"),
+    pytest.param("release/3.3.0", "3.2.0\n", CHANGELOG_WERSJI, False,
+                 id="develop-bez-podniesionego-numeru"),
+    pytest.param("release/3.3.1", "3.3.0\n", CHANGELOG_WERSJI, False, id="numer-niezgodny-z-galezia"),
+    # fix/* -> release/3.3.0 zostawia numer gałęzi docelowej i dopisuje wpis do jej sekcji
+    pytest.param("release/3.3.0", "3.3.0\r\n",
+                 CHANGELOG_WERSJI.replace("- **Something new.**", "- **Something new.**\n- **A fix.**"),
+                 True, id="poprawka-czekajacej-wersji"),
+    # release/3.3.0 -> release/3.4.0: wynik scalenia ma numer i sekcję późniejszej wersji
+    pytest.param("release/3.4.0", "3.4.0\n",
+                 CHANGELOG_WERSJI.replace("## [3.3.0]", "## [3.4.0]\n\nNext.\n\n## [3.3.0]"),
+                 True, id="scalenie-w-przod"),
+    pytest.param("release/3.3.0", "3.3.0\n",
+                 CHANGELOG_WERSJI.replace("## [3.3.0]", "## [3.3.0] - 2026-12-10"),
+                 True, id="naglowek-z-data"),
+    pytest.param("release/3.3.0", "3.3.0\n",
+                 CHANGELOG_WERSJI.replace("## [3.3.0]", "## [3.3.0-rc.1]"),
+                 False, id="brak-sekcji-wersji"),
+    pytest.param("release/3.3.0", "3.3.0\n",
+                 "# Changelog\n\n## [3.3.0]\n\n## [3.2.0] - 2026-11-26\n\n- **Older.**\n",
+                 False, id="pusta-sekcja-wersji"),
+    pytest.param("release/next", "3.3.0\n", CHANGELOG_WERSJI, False, id="galaz-bez-numeru"),
+])
+def test_straznik_wersji_na_sucho(tmp_path, galaz, wersja, changelog, przechodzi):
+    """Krok strażnika z ci.yml uruchomiony tak jak na runnerze: w katalogu z VERSION
+    i CHANGELOG.md wyniku scalenia, z GITHUB_BASE_REF gałęzi docelowej PR-a."""
+    skrypt = tmp_path / "straznik.sh"
+    skrypt.write_text(skrypt_kroku(krok(job(CI, "backend"), STRAZNIK_WERSJI)),
+                      encoding="utf-8", newline="\n")
+    (tmp_path / "VERSION").write_text(wersja, encoding="utf-8", newline="")
+    (tmp_path / "CHANGELOG.md").write_text(changelog, encoding="utf-8", newline="")
+    podsumowanie = tmp_path / "podsumowanie.md"
+    wynik = subprocess.run([bash_posix(), str(skrypt)], cwd=tmp_path, capture_output=True,
+                           text=True, encoding="utf-8",
+                           env={**os.environ, "GITHUB_BASE_REF": galaz,
+                                "GITHUB_STEP_SUMMARY": str(podsumowanie)})
+    if przechodzi:
+        assert wynik.returncode == 0, wynik.stdout + wynik.stderr
+        assert galaz in podsumowanie.read_text(encoding="utf-8")
+    else:
+        assert wynik.returncode != 0
+        assert "::error" in wynik.stdout, wynik.stdout + wynik.stderr
 
 
 def test_ci_sprawdza_konwencje_commitow():
-    """commitlint czyta git log base..head — przy domyślnym płytkim checkoucie nie znajdzie
+    """commitlint czyta git log base..head: przy domyślnym płytkim checkoucie nie znajdzie
     commita bazowego i padnie na każdym PR. Bez pliku konfiguracji nie ma żadnych reguł,
     a różne wersje cli i config-conventional potrafią się ze sobą nie dogadać."""
     commits = job(CI, "commits")
-    assert "if: github.event_name == 'pull_request'" in commits
+    assert "if: github.event_name == 'pull_request' && github.base_ref != 'main'" in commits
     assert "fetch-depth: 0" in commits
     assert 'npx commitlint --from "${{ github.event.pull_request.base.sha }}"' in commits
     wersje = re.findall(r"@commitlint/(?:cli|config-conventional)@(\S+)", commits)
     assert len(wersje) == 2 and len(set(wersje)) == 1, f"wersje commitlint: {wersje}"
 
-    config = json.loads(tekst(".commitlintrc.json"))
-    assert config["extends"] == ["@commitlint/config-conventional"]
+    config = tekst(".commitlintrc.cjs")
+    assert 'extends: ["@commitlint/config-conventional"]' in config
+    # commitlint bierze pierwszy znaleziony plik, a te stoją na jego liście przed .cjs
+    for nazwa in ("package.yaml", ".commitlintrc", ".commitlintrc.json", ".commitlintrc.yaml",
+                  ".commitlintrc.yml", ".commitlintrc.js"):
+        assert not (ROOT / nazwa).exists(), f"{nazwa} przesłoniłby .commitlintrc.cjs"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="brak Node.js")
+def test_commitlint_pomija_tylko_pusty_commit_otwierajacy():
+    """Pusty commit otwierający gałąź wersji („Release X.Y.Z”, CONTRIBUTING.md, Release
+    rules, zasada 3) nie jest w Conventional Commits, a PR-y scalające w przód (zasady 9 i 10)
+    wnoszą go do zakresu, który commitlint sprawdza. Konfiguracja pomija dokładnie tę
+    wiadomość: wszystko, co tylko ją przypomina, przechodzi pełne reguły."""
+    wiadomosci = {
+        "Release 3.3.0": True,
+        "Release 3.3.0\n": True,
+        "Release 10.0.12\n\n": True,
+        "Release 3.3.0: notes": False,
+        "Release 3.3": False,
+        "release 3.3.0": False,
+        "Release 3.3.0\n\nA body.": False,
+        "feat: Release 3.3.0": False,
+    }
+    kod = ("const c = require(process.argv[1]);"
+           "const m = JSON.parse(process.argv[2]);"
+           "process.stdout.write(JSON.stringify(m.map(t => c.ignores.some(f => f(t)))));")
+    wynik = subprocess.run(["node", "-e", kod, str(ROOT / ".commitlintrc.cjs"),
+                            json.dumps(list(wiadomosci))],
+                           capture_output=True, text=True, encoding="utf-8", check=True)
+    assert json.loads(wynik.stdout) == list(wiadomosci.values())

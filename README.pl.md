@@ -267,8 +267,9 @@ znaleźć ich dokładne wersje i źródła.
 
 ## Współtworzenie
 
-Zgłoszenia błędów, pomysły i pull requesty są mile widziane —
-[CONTRIBUTING.md](CONTRIBUTING.md) opisuje gałęzie (`develop` → `main`), konwencję commitów,
-uruchamianie testów i odświeżanie zrzutów do instrukcji. Wydawanie nowych wersji (dla utrzymującego repo):
-[docs/RELEASING.md](docs/RELEASING.md) — release buduje się automatycznie po scaleniu
-`develop` → `main`. Dokumenty utrzymaniowe są po angielsku.
+Zgłoszenia błędów, pomysły i pull requesty są mile widziane.
+[CONTRIBUTING.md](CONTRIBUTING.md) opisuje gałęzie (`develop` → `release/X.Y.Z` → `main`)
+i zasady wydań, konwencję commitów, uruchamianie testów i odświeżanie zrzutów do instrukcji.
+Wydawanie nowych wersji (dla utrzymującego repo) opisuje [docs/RELEASING.md](docs/RELEASING.md):
+gotowa wersja czeka na własnej gałęzi `release/X.Y.Z`, a release buduje się automatycznie, gdy
+w dniu wydania ta gałąź zostanie scalona do `main`. Dokumenty utrzymaniowe są po angielsku.

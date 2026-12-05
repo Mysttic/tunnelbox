@@ -4,8 +4,10 @@ Every notable change to **Tunnelbox** (formerly FortiVPN 2). The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows
 [SemVer](https://semver.org/).
 
-When releasing a new version, **add a section here** for the number in the `VERSION`
-file — the release workflow pulls it into the GitHub release notes automatically.
+When closing a version ([release rules](CONTRIBUTING.md#release-rules), rule 3), **add a
+section here** on `develop` for the number in the `VERSION` file, with no date until the
+version is released. CI checks the section on the way into `release/X.Y.Z`, and the release
+workflow pulls it into the GitHub release notes automatically.
 
 ## [3.2.0] - 2026-11-26
 
