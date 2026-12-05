@@ -1,13 +1,25 @@
 name: CI
 
-# Uruchamiane przy każdym PR, niezależnie od gałęzi docelowej (develop, main), oraz na
-# żądanie (workflow_dispatch). Zdarzenie pull_request obejmuje też każdy kolejny push do
-# gałęzi PR (synchronize), więc osobny wyzwalacz push jest zbędny i powodowałby podwójne
-# przebiegi.
-# Aby PR-y były faktycznie blokowane przy czerwonych testach, włącz Branch protection
-# na main i oznacz te checki jako wymagane.
+# Kolejka wersji (Mysttic/tunnelbox#39, CONTRIBUTING.md, „Release rules”):
 #
-# Cache (pip, npm, Playwright) zapisany podczas PR należy do zakresu tego PR-a — kolejny PR
+#   feature/*, fix/*  ->  develop  ->  release/X.Y.Z  ->  main
+#
+# Testy biegną na każdym PR do develop i do release/X.Y.Z, z dowolnej gałęzi źródłowej
+# (develop przy zamknięciu wersji, fix/* z poprawką czekającej wersji, wcześniejsza gałąź
+# wersji przy scaleniu w przód), oraz na żądanie (workflow_dispatch). Zdarzenie pull_request
+# obejmuje też każdy kolejny push do gałęzi PR (synchronize), więc osobny wyzwalacz push jest
+# zbędny i powodowałby podwójne przebiegi.
+#
+# PR do main (z release/X.Y.Z, w dniu wydania) nie uruchamia żadnego joba: zawartość gałęzi
+# wersji przeszła testy w drodze na nią. Workflow startuje na nim mimo to, a joby pomija
+# warunek if. Pominięty job raportuje sukces, więc ochrona main, która wymaga tych checków,
+# przepuszcza PR wersji. Workflow, który w ogóle by nie wystartował, zostawiłby wymagane
+# checki na „Expected” i PR dałoby się scalić tylko z obejściem ochrony.
+#
+# Aby PR-y były faktycznie blokowane przy czerwonych testach, włącz Branch protection
+# na develop i release/** i oznacz te checki jako wymagane.
+#
+# Cache (pip, npm, Playwright) zapisany podczas PR należy do zakresu tego PR-a: kolejny PR
 # go nie zobaczy, bo przebieg czyta tylko własny zakres, gałąź bazową i gałąź domyślną.
 # Ten workflow nie startuje przy push do main, więc cache w zakresie main trzeba zasiać
 # ręcznie: po każdej zmianie tests/e2e/package-lock.json lub app/requirements*.txt odpal raz
@@ -16,12 +28,17 @@ name: CI
 
 on:
   pull_request:
+    branches:
+      - develop
+      - 'release/**'
+      # bez testów: tylko po to, żeby pominięte joby zgłosiły wymagane checki (opis wyżej)
+      - main
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# jeden przebieg na PR — nowy push anuluje poprzedni, wciąż trwający
+# jeden przebieg na PR: nowy push anuluje poprzedni, wciąż trwający
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -29,10 +46,44 @@ concurrency:
 jobs:
   backend:
     name: Testy backendu (pytest)
+    # PR do main nie uruchamia testów (opis na górze pliku); ręczny start sprawdza dowolną gałąź
+    if: github.event_name == 'workflow_dispatch' || github.base_ref != 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      # Strażnik wersji na PR do release/X.Y.Z (#39). VERSION wyniku scalenia ma numer X.Y.Z
+      # z nazwy gałęzi docelowej, a CHANGELOG.md niepustą sekcję ## [X.Y.Z], tę samą, którą
+      # job release w release.yml bierze do opisu wydania. PR z develop zamykający wersję
+      # niesie nowy numer, a poprawka czekającej wersji (fix/*) i scalenie w przód
+      # z wcześniejszej gałęzi wersji zostawiają numer gałęzi docelowej, więc wszystkie trzy
+      # przechodzą. Pada numer niepodniesiony na develop albo numer innej wersji. Ręczny
+      # start nie ma gałęzi docelowej, więc ten krok się wtedy pomija.
+      - name: Numer wersji zgodny z gałęzią
+        if: github.event_name == 'pull_request' && startsWith(github.base_ref, 'release/')
+        run: |
+          set -euo pipefail
+          VERSION="$(tr -d ' \t\r\n' < VERSION)"
+          EXPECTED="${GITHUB_BASE_REF#release/}"
+          if ! [[ "$EXPECTED" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::PR idzie do $GITHUB_BASE_REF, a gałąź wersji ma postać release/X.Y.Z, np. release/3.3.0."
+            exit 1
+          fi
+          if [ "$VERSION" != "$EXPECTED" ]; then
+            echo "::error file=VERSION::VERSION ma '$VERSION', a PR idzie do $GITHUB_BASE_REF. Numer musi być równy X.Y.Z z nazwy gałęzi wersji (CONTRIBUTING.md, Release rules: zasada 3 przy zamknięciu wersji, zasada 10 przy poprawce produkcji)."
+            exit 1
+          fi
+          SECTION="$(awk -v ver="$VERSION" '
+            BEGIN { header = "## [" ver "]" }
+            substr($0, 1, length(header)) == header { grab=1; next }
+            grab && /^## / { exit }
+            grab { print }
+          ' CHANGELOG.md)"
+          if [ -z "${SECTION//[[:space:]]/}" ]; then
+            echo "::error file=CHANGELOG.md::CHANGELOG.md nie ma sekcji ## [$VERSION] albo jest ona pusta. Z niej powstaje opis wydania i szkic posta BMC (docs/RELEASING.md, How to release)."
+            exit 1
+          fi
+          echo "VERSION $VERSION zgodny z gałęzią $GITHUB_BASE_REF, sekcja ## [$VERSION] w CHANGELOG.md jest." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
@@ -51,6 +102,8 @@ jobs:
 
   frontend:
     name: Testy e2e (Playwright)
+    # jak backend: PR do main nie uruchamia testów
+    if: github.event_name == 'workflow_dispatch' || github.base_ref != 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -85,14 +138,17 @@ jobs:
       - name: Playwright test
         run: npx playwright test
 
-  # Wiadomości commitów w konwencji Conventional Commits (reguły w .commitlintrc.json):
+  # Wiadomości commitów w konwencji Conventional Commits (reguły w .commitlintrc.cjs):
   # z nich da się złożyć changelog i od razu widać, które zmiany psują zgodność (feat!:).
+  # Pusty commit otwierający gałąź wersji („Release X.Y.Z”) konfiguracja pomija: PR-y
+  # scalające w przód (CONTRIBUTING.md, Release rules, zasady 9 i 10) wnoszą go do zakresu.
   commits:
     name: Konwencja commitów (commitlint)
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # zakres base..head istnieje tylko w PR; ręczne uruchomienie nie ma czego sprawdzać
-    if: github.event_name == 'pull_request'
+    # zakres base..head istnieje tylko w PR, a ręczne uruchomienie nie ma czego sprawdzać;
+    # PR do main nie uruchamia żadnego joba (opis na górze pliku)
+    if: github.event_name == 'pull_request' && github.base_ref != 'main'
     steps:
       # pełna historia — commitlint czyta git log base..head
       - uses: actions/checkout@v4

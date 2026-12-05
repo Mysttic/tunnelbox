@@ -262,8 +262,9 @@ to find their exact versions and sources.
 
 ## Contributing
 
-Bug reports, ideas and pull requests are welcome — [CONTRIBUTING.md](CONTRIBUTING.md) covers
-the branches (`develop` → `main`), the commit convention, running the tests and refreshing the
-manual's screenshots. Publishing a release (for the maintainer):
-[docs/RELEASING.md](docs/RELEASING.md) — a release is built automatically when `develop` is
-merged into `main`.
+Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers
+the branches (`develop` → `release/X.Y.Z` → `main`) and the release rules, the commit
+convention, running the tests and refreshing the manual's screenshots. Publishing a release
+(for the maintainer) is in [docs/RELEASING.md](docs/RELEASING.md): a finished version waits
+on its own `release/X.Y.Z` branch, and the release is built automatically when that branch is
+merged into `main` on the release day.

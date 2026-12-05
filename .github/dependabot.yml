@@ -1,5 +1,6 @@
-# Dependabot: raz w tygodniu PR-y z aktualizacjami zależności, kierowane do develop —
-# main dostaje zmiany wyłącznie przez PR develop -> main, który wyzwala wydanie.
+# Dependabot: raz w tygodniu PR-y z aktualizacjami zależności, kierowane do develop.
+# main dostaje zmiany wyłącznie przez PR z gałęzi wersji release/X.Y.Z, którego scalenie
+# jest wydaniem (kolejka wersji, CONTRIBUTING.md, „Release rules”).
 # Podbicia minor i patch idą jednym PR-em na ekosystem; major przychodzi osobno, bo zwykle
 # wymaga przejrzenia zmian. Wiadomości commitów (chore(deps): …, chore(deps-dev): …)
 # przechodzą commitlint z ci.yml.

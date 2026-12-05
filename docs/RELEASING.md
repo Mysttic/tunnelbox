@@ -1,8 +1,11 @@
 # Releasing a new version (for the maintainer)
 
-A release is built automatically when a **`develop` → `main` pull request is merged**.
-The pipeline ([.github/workflows/release.yml](../.github/workflows/release.yml)) runs these
-jobs, in this order:
+A finished version waits on its own `release/X.Y.Z` branch, and the release is built
+automatically when the **`release/X.Y.Z` → `main` pull request is merged** on the release
+day Mysttic picks (the branches and the release rules are in
+[CONTRIBUTING.md](../CONTRIBUTING.md#branches-and-releases)). The pipeline
+([.github/workflows/release.yml](../.github/workflows/release.yml)) runs these jobs, in this
+order:
 
 1. **`version`** — reads the number from the [`VERSION`](../VERSION) file (format `X.Y.Z`).
    If the tag `vX.Y.Z` already exists, it **skips the release** (the run ends green and all
@@ -41,36 +44,55 @@ Users install Tunnelbox in one of two ways:
 
 ## How to release
 
-1. **Bump [`VERSION`](../VERSION)** on the `develop` branch, e.g. to `3.1.0` (it has to
-   differ from the previous one — otherwise the release is skipped). This is the step
-   that is easiest to forget.
-2. **Add a section to [`CHANGELOG.md`](../CHANGELOG.md)** for that number
-   (`## [X.Y.Z] - YYYY-MM-DD` plus Added/Changed/Fixed), or rename `## [Unreleased]` to
-   it when changes have been collected there. The release notes are
-   [`packaging/release-notes-header.md`](../packaging/release-notes-header.md) followed by
-   that section (under "Changes in this version"), and the changelog ships inside the
-   package. If the section is missing, the workflow warns and the notes come out
-   incomplete. The same section becomes the Buy Me a Coffee post, so write its first
-   sentence and the bold titles of the entries in plain English, without code.
-3. Open a `develop` → `main` pull request. **CI**
-   ([.github/workflows/ci.yml](../.github/workflows/ci.yml)) runs the backend and e2e tests
-   and checks the commit messages — everything has to be green.
-4. Merge the pull request. The **Release** workflow builds and publishes the release.
+A version is closed by the steps of rule 3 of the
+[release rules](../CONTRIBUTING.md#release-rules), waits on its `release/X.Y.Z` branch and
+goes out on its release day:
+
+1. **Close the version on `develop`**, through a pull request into `develop`
+   (`chore: wersja X.Y.Z`):
+   - **bump [`VERSION`](../VERSION)**, e.g. to `3.3.0`. It has to differ from the previous
+     one, otherwise the release is skipped, and it has to match the version branch, or the
+     version check of CI fails;
+   - **add a section to [`CHANGELOG.md`](../CHANGELOG.md)** for that number (`## [X.Y.Z]`
+     plus Added/Changed/Fixed), or rename `## [Unreleased]` to it when changes have been
+     collected there. The heading gets no date yet: the release day is not known. The
+     release notes are
+     [`packaging/release-notes-header.md`](../packaging/release-notes-header.md) followed by
+     that section (under "Changes in this version"), and the changelog ships inside the
+     package. The same section becomes the Buy Me a Coffee post, so write its first
+     sentence and the bold titles of the entries in plain English, without code.
+2. **Open the version branch:** `release/X.Y.Z` from the tip of the newest waiting
+   `release/*`, or from `main` when none waits, with the empty opening commit
+   `Release X.Y.Z`, and its pull request into `main`, to which Mysttic pins the reminder of
+   the release day.
+3. **Bring the version in** with a pull request from `develop` into `release/X.Y.Z`. **CI**
+   ([.github/workflows/ci.yml](../.github/workflows/ci.yml)) runs the backend and e2e tests,
+   checks the commit messages and runs the version check: `VERSION` has to be `X.Y.Z`, and
+   the `## [X.Y.Z]` section of `CHANGELOG.md` must be there and not empty. Everything has
+   to be green before the merge. The version then waits on its branch for as long as
+   needed, and the next version can close behind it.
+4. **On the release day**, Mysttic merges the pull request from `release/X.Y.Z` into
+   `main`. It runs no tests, since its content passed them on the way in. The **Release**
+   workflow builds and publishes the release.
 5. Done, no manual steps on GitHub. The registry image comes first, and it takes a while:
    `linux/arm/v7` and `linux/arm64` are built under emulation (up to about an hour on a
    cold cache). The release with the ZIP follows right after it, then the draft of the
    Buy Me a Coffee post in the Notion calendar, which you publish by hand.
 
-> To ship a fix with no code change, bump `VERSION` alone and merge.
+> To release with no code change (a rebuild on fresh base images, say), close a version
+> whose only changes are `VERSION` and its changelog section.
 
 After releasing, it is worth checking that:
 
 - the release `vX.Y.Z` with `tunnelbox-X.Y.Z.zip` is in this repository's Releases;
-- the image tags exist for all three platforms —
+- the image tags exist for all three platforms:
   `docker buildx imagetools inspect ghcr.io/mysttic/tunnelbox:X.Y.Z` (and the same on
   Docker Hub, if configured);
 - the Notion calendar "🎸 Zadania" has the entry `Post BMC: Tunnelbox X.Y.Z` (or the
   summary of the `post-bmc` job says why not).
+
+Then the release day joins the version's heading (`## [X.Y.Z] - YYYY-MM-DD`, the day
+`vX.Y.Z` was published, in Poland) through a pull request into `develop`.
 
 ### When a job fails
 
@@ -95,10 +117,17 @@ The tag `vX.Y.Z` is created only when `release` succeeds:
   ticked skips the tag check and publishes anyway, so use it only when re-running the
   failed job is no longer possible.
 - **`images` or `release` failed**: there is no tag yet, so the next push to `main` (even
-  without a `VERSION` change) or a plain *Run workflow* publishes `vX.Y.Z` from that newer
-  commit. That is the way to ship a code fix for the failure: merge it without bumping
-  `VERSION`, and do not re-run the old failed run afterwards. Until the release is out,
-  merge nothing unrelated into `main`.
+  without a `VERSION` change) or a plain *Run workflow* on `main` publishes `vX.Y.Z` from
+  that newer commit. That is the way to ship a code fix for the failure: a `fix/*` branch
+  from `release/X.Y.Z` with a pull request into it, then a second pull request from
+  `release/X.Y.Z` into `main`, both without bumping `VERSION`; merging the second one
+  publishes the version. Do not re-run the old failed run afterwards, and merge no other
+  version into `main` until the release is out. The fix then moves forward into the later
+  `release/*` branches and into `develop`, as in rule 9.
+
+**Run workflow only on `main`.** The `version` job does not check the branch, and the
+version branches and `develop` carry a raised number with no tag for days: *Run workflow*
+on one of them would publish that version ahead of its day.
 
 Close the issue once the release is complete.
 
@@ -314,8 +343,9 @@ the generator knows them all, and the table of contents matches the headings.
 
 ## Tests
 
-CI runs on **every pull request** — to `develop` and to `main` — and on demand
-(*Run workflow*). Locally:
+CI runs on **every pull request into `develop` and into `release/**`**, from any source
+branch, and on demand (*Run workflow*). A pull request into `main` starts the workflow too,
+but every job is skipped: what reached `release/X.Y.Z` was tested on its way in. Locally:
 
 ```bash
 # backend (pytest)
@@ -326,14 +356,23 @@ python -m pytest tests -q
 cd tests/e2e && npm ci && npx playwright install chromium && npx playwright test
 ```
 
-For CI to actually **block** a merge, protect `develop` and `main` on GitHub (branch
+For CI to actually **block** a merge, protect `develop` and `release/**` on GitHub (branch
 protection or a ruleset) and mark these checks as required:
 
-- "Testy backendu (pytest)"
-- "Testy e2e (Playwright)"
-- "Konwencja commitów (commitlint)" — Conventional Commits, configured in
-  [`.commitlintrc.json`](../.commitlintrc.json); it runs on pull requests only (see
+- "Testy backendu (pytest)": on a pull request into `release/**` it also runs the version
+  check (`VERSION` equal to the `X.Y.Z` of the branch, a `## [X.Y.Z]` section in
+  `CHANGELOG.md`) before the tests;
+- "Testy e2e (Playwright)";
+- "Konwencja commitów (commitlint)": Conventional Commits, configured in
+  [`.commitlintrc.cjs`](../.commitlintrc.cjs); it runs on pull requests only (see
   [CONTRIBUTING.md](../CONTRIBUTING.md)).
+
+`main` may keep requiring the same three checks: on the release pull request each job is
+skipped, and a skipped job reports success, so the checks pass without running anything.
+A workflow that did not start at all would leave them waiting as *Expected*, and the pull
+request could be merged only by bypassing the protection. No check guards the source
+branch of a pull request into `main`: rule 1 of the release rules does, and Mysttic, who
+merges it.
 
 ## Notes
 
