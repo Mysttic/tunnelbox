@@ -196,8 +196,8 @@ npx --yes -p @commitlint/cli@21.2.3 -p @commitlint/config-conventional@21.2.3 \
 ## Tests
 
 CI runs them on every pull request into `develop` and into `release/**`, and they have to
-be green before merging. On a pull request into `main` the closing workflow runs them on the
-merge with `develop`, and CI runs only the "gotowość wydania" check
+be green before merging. On a pull request into `main` the closing workflow runs pytest and
+e2e on the merge with `develop`, and CI runs only the "gotowość wydania" check
 ([Branches and releases](#branches-and-releases)). Locally:
 
 ```bash
@@ -207,6 +207,9 @@ python -m pytest tests -q
 
 # frontend e2e (Playwright)
 cd tests/e2e && npm ci && npx playwright install chromium && npx playwright test
+
+# container smoke test (Docker): build the image, start a container, check it
+docker build -t tunnelbox:ci . && bash tests/kontener/test-dymny.sh
 ```
 
 To try the whole thing for real, run `./start.sh` (or `start.bat` on Windows) in the

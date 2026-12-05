@@ -964,6 +964,74 @@ def test_ci_sprawdza_konwencje_commitow():
         assert not (ROOT / nazwa).exists(), f"{nazwa} przesłoniłby .commitlintrc.cjs"
 
 
+TEST_DYMNY = "tests/kontener/test-dymny.sh"
+
+
+def tablica_basha(skrypt: str, nazwa: str) -> list[str]:
+    """Elementy tablicy basha zapisanej w jednej linii: NAZWA=(a b c)."""
+    m = re.search(rf"^{re.escape(nazwa)}=\(([^)]*)\)$", skrypt, re.M)
+    assert m, f"brak tablicy {nazwa}"
+    return m.group(1).split()
+
+
+def test_ci_buduje_obraz_amd64_i_testuje_kontener():
+    """pytest i e2e biegną bez obrazu, więc program, którego brakuje w obrazie, albo panel,
+    który w kontenerze nie wstaje, wyszedłby dopiero u użytkowników. Dlatego job obraz buduje
+    obraz z Dockerfile i uruchamia na nim test dymny (Mysttic/tunnelbox#20). Na PR wystarczy
+    linux/amd64, bez QEMU: arm64 i arm/v7 buduje wydanie. Akcje Dockera są w tych samych
+    wersjach co w release.yml, a cache w tym samym zakresie co job release, żeby PR brał
+    warstwy z ostatniego wydania."""
+    obraz = job(CI, "obraz")
+    assert re.search(r"^    name: Test dymny obrazu \(amd64\)$", obraz, re.M)
+    assert "docker/setup-qemu-action" not in obraz
+    akcje = re.findall(r"uses: (docker/[\w-]+)@(\S+)", obraz)
+    assert {a for a, _ in akcje} == {"docker/setup-buildx-action", "docker/build-push-action"}
+    for akcja, wersja in akcje:
+        assert set(re.findall(rf"uses: {re.escape(akcja)}@(\S+)", WORKFLOW)) == {wersja}, akcja
+
+    budowa = krok(obraz, "Zbuduj obraz linux/amd64 (z cache warstw)")
+    for linia in ("context: .", "platforms: linux/amd64", "load: true", "tags: tunnelbox:ci",
+                  "cache-from: type=gha", "cache-to: type=gha,mode=max"):
+        assert re.search(rf"^          {re.escape(linia)}$", budowa, re.M), linia
+    assert "push:" not in budowa
+    # domyślny zakres cache, ten sam co w jobie release (images ma własny, scope=images)
+    release = job(WORKFLOW, "release")
+    assert re.search(r"^          cache-from: type=gha$", release, re.M)
+    assert re.search(r"^          cache-to: type=gha,mode=max$", release, re.M)
+
+    test = krok(obraz, "Test dymny kontenera")
+    assert f"run: bash {TEST_DYMNY} tunnelbox:ci" in test
+    assert kroki(obraz).index(budowa) < kroki(obraz).index(test)
+    assert (ROOT / TEST_DYMNY).is_file()
+
+
+def test_test_dymny_sprawdza_programy_z_kodu():
+    """Test dymny sprawdza w obrazie programy, które panel uruchamia z PATH
+    (app/connections.py, app/ipsec.py), pppd, którego uruchamia openfortivpn, i programy
+    strongSwana, które app/ipsec.py woła po pełnej ścieżce. Program dopisany w kodzie, a nie
+    w Dockerfile, wyszedłby dopiero przy pierwszym połączeniu u użytkownika, więc listy
+    w skrypcie muszą nadążać za kodem."""
+    import ipsec
+
+    wywolania = (
+        r'\[\s*"([a-z][\w-]*)",',                   # ["ip", "netns", ...], ["socat", ...]
+        r'"exec",\s*[\w.]+,\s*"([a-z][\w-]*)"',     # ip netns exec <ns> <program>
+        r'"-eL",\s*"([a-z][\w-]*)"',                # stdbuf -oL -eL <program>
+    )
+    kod = [bez_komentarzy(tekst(plik)) for plik in ("app/connections.py", "app/ipsec.py")]
+    programy = set()
+    for wzor in wywolania:
+        trafione = {program for tresc in kod for program in re.findall(wzor, tresc)}
+        # wzorzec, który przestał trafiać (inny zapis wywołań), nie sprawdzałby niczego
+        assert trafione, wzor
+        programy |= trafione
+
+    skrypt = tekst(TEST_DYMNY)
+    brakujace = (programy | {"pppd"}) - set(tablica_basha(skrypt, "NARZEDZIA"))
+    assert not brakujace, f"{TEST_DYMNY} nie sprawdza: {sorted(brakujace)}"
+    assert {ipsec.CHARON_BIN, ipsec.SWANCTL_BIN} <= set(tablica_basha(skrypt, "PLIKI_IPSEC"))
+
+
 @pytest.mark.skipif(shutil.which("node") is None, reason="brak Node.js")
 def test_commitlint_pomija_tylko_pusty_commit_otwierajacy():
     """Pusty commit otwierający gałąź wersji („Release X.Y.Z”, CONTRIBUTING.md, Release
