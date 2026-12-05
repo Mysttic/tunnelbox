@@ -142,7 +142,7 @@ jobs:
       # load: true wczytuje obraz do lokalnego dockera, żeby kolejny krok mógł zrobić
       # docker save; cache warstw leży w Actions cache (type=gha), nie w artefaktach.
       - name: Zbuduj obraz Docker (z cache warstw)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           load: true
@@ -292,7 +292,7 @@ jobs:
 
       - name: Zbuduj i wypchnij obraz (amd64, arm64, arm/v7)
         id: build
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64,linux/arm64,linux/arm/v7
