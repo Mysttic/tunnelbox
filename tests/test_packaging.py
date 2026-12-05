@@ -178,16 +178,25 @@ def test_instalator_przyjmuje_pliki_tylko_z_wydan_repozytorium():
     odpytuje. GitHub nie rozróżnia wielkości liter w nazwie właściciela i repozytorium, a API
     zwraca postać kanoniczną (Mysttic/tunnelbox): porównanie z rozróżnianiem wielkości liter
     odrzuciłoby każdą paczkę, gdyby zapis w skrypcie i w API się rozjechały, i przycisk
-    „Zaktualizuj" przestałby działać wszystkim naraz."""
+    „Zaktualizuj" przestałby działać wszystkim naraz.
+
+    Adres API jest parametrem z produkcyjną wartością domyślną (test z atrapą na localhost,
+    Mysttic/tunnelbox#21), a prefiks pobierania nie: z podstawionego API plik też przyjdzie
+    tylko ze strony wydań."""
     assert (
         "$downloadUrl.StartsWith($DownloadPrefix, [StringComparison]::OrdinalIgnoreCase)" in LAUNCHER
     )
-    api = re.search(r"^\$ReleasesApi = 'https://api\.github\.com/repos/([^/']+/[^/']+)/releases", LAUNCHER, re.M)
+    parametry = re.search(r"^param\((.*?)^\)$", LAUNCHER, re.M | re.S)
+    assert parametry, "brak bloku param"
+    api = re.search(r"^    \[string\]\$ReleasesApi = 'https://api\.github\.com/repos/([^/']+/[^/']+)/releases",
+                    parametry.group(1), re.M)
     pobieranie = re.search(
         r"^\$DownloadPrefix = 'https://github\.com/([^/']+/[^/']+)/releases/download/'$", LAUNCHER, re.M
     )
     assert api and pobieranie, "brak adresu API albo prefiksu pobierania"
     assert api.group(1) == pobieranie.group(1) == REPO
+    assert "DownloadPrefix" not in parametry.group(1)
+    assert "$ReleasesApi =" not in LAUNCHER[parametry.end():], "skrypt nadpisuje parametr z adresem API"
 
 
 def test_start_nie_cofa_wersji():
@@ -1021,6 +1030,35 @@ def test_test_dymny_sprawdza_programy_z_kodu():
     brakujace = (programy | {"pppd"}) - set(tablica_basha(skrypt, "NARZEDZIA"))
     assert not brakujace, f"{TEST_DYMNY} nie sprawdza: {sorted(brakujace)}"
     assert {ipsec.CHARON_BIN, ipsec.SWANCTL_BIN} <= set(tablica_basha(skrypt, "PLIKI_IPSEC"))
+
+
+def test_ci_sprawdza_skrypty_powershell_i_sh():
+    """Skrypty PowerShell i sh uruchamiają się u użytkowników i w obrazie, a pytest ich nie
+    wykonuje (Mysttic/tunnelbox#21). Job powershell biegnie w Windows PowerShell 5.1, tym samym
+    co u użytkowników: parser i PSScriptAnalyzer z ustawieniami z repozytorium dla każdego
+    pliku .ps1 śledzonego przez git oraz testy helpera aktualizacji i wpisu „Post BMC” na
+    atrapach API. Job skrypty-linux puszcza shellcheck na każdym pliku .sh i test „Post BMC”
+    w pwsh, w którym post-bmc.ps1 biegnie w post-bmc.yml."""
+    windows = job(CI, "powershell")
+    assert re.search(r"^    runs-on: windows-latest$", windows, re.M)
+    assert re.search(r"^    defaults:\n      run:\n        shell: powershell$", windows, re.M)
+    for polecenie in (r".\.github\scripts\analiza-ps1.ps1", r".\packaging\update-launcher-test.ps1",
+                      r".\.github\scripts\post-bmc-test.ps1"):
+        assert re.search(rf"^          {re.escape(polecenie)}$", windows, re.M), polecenie
+    analiza = tekst(".github/scripts/analiza-ps1.ps1")
+    assert "git -C $root ls-files '*.ps1'" in analiza
+    assert "[System.Management.Automation.Language.Parser]::ParseFile(" in analiza
+    assert "Invoke-ScriptAnalyzer -Path $path -Settings $settings" in analiza
+    assert "Join-Path $root 'PSScriptAnalyzerSettings.psd1'" in analiza
+    ustawienia = (ROOT / "PSScriptAnalyzerSettings.psd1").read_text(encoding="utf-8-sig")
+    assert "IncludeRules = @(" in ustawienia, "zestaw reguł ma być stały"
+
+    linux = job(CI, "skrypty-linux")
+    assert re.search(r"^    runs-on: ubuntu-latest$", linux, re.M)
+    assert re.search(r"^          git ls-files -z '\*\.sh' \| xargs -0 shellcheck$", linux, re.M)
+    post_bmc = krok(linux, "Test wpisu Post BMC w pwsh (post-bmc-test.ps1)")
+    assert "        shell: pwsh\n" in post_bmc
+    assert "        run: ./.github/scripts/post-bmc-test.ps1" in post_bmc
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="brak Node.js")

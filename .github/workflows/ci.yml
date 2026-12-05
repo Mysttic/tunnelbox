@@ -183,6 +183,65 @@ jobs:
       - name: Test dymny kontenera
         run: bash tests/kontener/test-dymny.sh tunnelbox:ci
 
+  # Skrypty PowerShell (#21) w Windows PowerShell 5.1, tym samym co u użytkowników (start.ps1,
+  # helpery protokołów tunnelbox-update:// i tunnelbox-rdp://). analiza-ps1.ps1 parsuje każdy
+  # plik .ps1 parserem 5.1 i sprawdza go PSScriptAnalyzerem ze stałym zestawem reguł
+  # (PSScriptAnalyzerSettings.psd1). Testy uruchamiają skrypty na atrapach API na localhost:
+  # helper aktualizacji i wpis „Post BMC”. Porównują polskie komunikaty z wyjścia procesów
+  # potomnych, a te dziedziczą stronę kodową konsoli, która zależy od języka systemu (w 437
+  # z angielskiego Windowsa nie ma polskich liter), więc kroki przełączają konsolę na UTF-8.
+  powershell:
+    name: Skrypty PowerShell (Windows PowerShell 5.1)
+    # jak backend: PR do main nie uruchamia testów
+    if: github.event_name == 'workflow_dispatch' || github.base_ref != 'main'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+      # PSScriptAnalyzer jest w obrazie runnera; gdyby go zabrakło, przypięta wersja z PowerShell Gallery
+      - name: Parsowanie i PSScriptAnalyzer
+        run: |
+          [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+          if (-not (Get-Module -ListAvailable -Name PSScriptAnalyzer)) {
+            Install-Module -Name PSScriptAnalyzer -RequiredVersion 1.24.0 -Scope CurrentUser -Force
+          }
+          .\.github\scripts\analiza-ps1.ps1
+      - name: Test helpera aktualizacji (update-launcher-test.ps1)
+        run: |
+          [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+          .\packaging\update-launcher-test.ps1
+      - name: Test wpisu Post BMC (post-bmc-test.ps1)
+        run: |
+          [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+          .\.github\scripts\post-bmc-test.ps1
+
+  # Skrypty sh (#21): start.sh z repozytorium i z paczki (Linux i Mac), entrypoint.sh
+  # i tools/diagnose.sh z obrazu oraz testy. shellcheck sprawdza każdy plik .sh śledzony przez
+  # git, z powłoką z linii #!. Obok test wpisu „Post BMC” w pwsh na Linuksie, czyli tam, gdzie
+  # post-bmc.ps1 biegnie naprawdę (post-bmc.yml).
+  skrypty-linux:
+    name: Skrypty sh i pwsh (shellcheck, post-bmc)
+    # jak backend: PR do main nie uruchamia testów
+    if: github.event_name == 'workflow_dispatch' || github.base_ref != 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      # shellcheck jest w obrazie runnera; gdyby go zabrakło, z repozytorium Ubuntu
+      - name: shellcheck
+        run: |
+          if ! command -v shellcheck >/dev/null 2>&1; then
+            sudo apt-get update -q && sudo apt-get install -y -q shellcheck
+          fi
+          shellcheck --version
+          git ls-files -z '*.sh' | xargs -0 shellcheck
+      - name: Test wpisu Post BMC w pwsh (post-bmc-test.ps1)
+        shell: pwsh
+        run: ./.github/scripts/post-bmc-test.ps1
+
   # Wiadomości commitów w konwencji Conventional Commits (reguły w .commitlintrc.cjs):
   # z nich da się złożyć changelog i od razu widać, które zmiany psują zgodność (feat!:).
   # Pusty commit otwierający gałąź wersji („Release X.Y.Z”) konfiguracja pomija: PR-y

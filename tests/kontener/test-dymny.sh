@@ -35,6 +35,9 @@ BLEDY=0
 ok() { echo "OK    $*"; }
 blad() { echo "BŁĄD  $*"; BLEDY=$((BLEDY + 1)); }
 
+# Wywołuje ją tylko trap niżej, a tego shellcheck nie widzi (SC2317, „Command appears to be
+# unreachable”, opis reguły: kod wywoływany przez trap).
+# shellcheck disable=SC2317
 sprzatanie() {
   if [ "$BLEDY" -gt 0 ]; then
     echo "--- docker logs $KONTENER (ostatnie linie) ---"
