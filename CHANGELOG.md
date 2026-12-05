@@ -11,14 +11,21 @@ section of the number in the `VERSION` file, `## [X.Y.Z]`, with no date until th
 released. CI checks the section on the way into `release/X.Y.Z`, and the release workflow
 pulls it into the GitHub release notes automatically.
 
-## [Unreleased]
+## [3.3.0]
+
+A maintenance release: the panel works as before, and every version is now checked far
+more thoroughly before it goes out.
 
 ### Changed
-- **A version closes itself when its release pull request opens.** Opening the pull
-  request from `release/X.Y.Z` into `main` gives `develop` the version number and the
-  changelog section, merges `develop` into the version branch once the tests pass on it and
-  adds the draft of the Buy Me a Coffee post to the Notion calendar. Until then the
-  "gotowość wydania" check keeps the pull request red.
+- **Every version passes many more automatic checks before its release.** The tests now
+  build the container image and check that it starts with every tool it needs, check every
+  Windows script in Windows PowerShell 5.1 and every shell script with ShellCheck, try the
+  Windows update helper against a stand-in for the releases page, follow a connection from
+  its start to the cleanup, failures included, and bring a real IPsec tunnel up through a
+  strongSwan gateway.
+- **Finished versions wait for their release day.** A version now waits on a branch of its
+  own until the day it is released, and closing it gives it its number, its changelog
+  section and the draft of its Buy Me a Coffee post automatically.
 
 ## [3.2.0] - 2026-11-26
 
