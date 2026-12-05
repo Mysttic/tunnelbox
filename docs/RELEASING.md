@@ -241,6 +241,12 @@ reads the new scheme and change the scheme after that. The consistency of the th
 `test_kontrakt_wydania_jest_ten_sam_w_trzech_miejscach` in
 [`tests/test_packaging.py`](../tests/test_packaging.py).
 
+What the helper refuses (a bad version number, no release, no package, a file from anywhere
+else, a wrong size) is tested against a stand-in for the releases API on localhost:
+`powershell -File packaging\update-launcher-test.ps1`, also in CI. Only that test passes
+another API address (`-ReleasesApi`): Windows gives the helper just the address from the
+panel, and the download origin stays fixed in the script.
+
 ### The bridge for 3.0.0 panels
 
 Tunnelbox 3.0.0 reads the hub: releases tagged `tunnelbox-vX.Y.Z` in `Mysttic/Mysttic`, and
@@ -403,6 +409,19 @@ cd tests/e2e && npm ci && npx playwright install chromium && npx playwright test
 
 # container smoke test (Docker): build the image, start a container, check it
 docker build -t tunnelbox:ci . && bash tests/kontener/test-dymny.sh
+
+# sh scripts (ShellCheck)
+git ls-files -z '*.sh' | xargs -0 shellcheck
+```
+
+The PowerShell scripts, on Windows in Windows PowerShell 5.1 (the analysis needs
+`Install-Module PSScriptAnalyzer -Scope CurrentUser`; on a console without Polish letters,
+code page 437 on an English Windows, run `chcp 65001` before the tests):
+
+```powershell
+powershell -File .github\scripts\analiza-ps1.ps1
+powershell -File packaging\update-launcher-test.ps1
+powershell -File .github\scripts\post-bmc-test.ps1
 ```
 
 For CI to actually **block** a merge, protect `develop` and `release/**` on GitHub (branch
@@ -419,6 +438,14 @@ protection or a ruleset) and mark these checks as required:
   version from `VERSION`, the programs the panel runs have to be in the image, and
   `/diagnose.sh` has to exit cleanly. The closing workflow does not run it (only pytest and
   e2e): every change on `develop` passed it on its own pull request;
+- "Skrypty PowerShell (Windows PowerShell 5.1)": on Windows, in the PowerShell the users
+  have, it parses every tracked `.ps1` and checks it with PSScriptAnalyzer (the fixed rule
+  set in [`PSScriptAnalyzerSettings.psd1`](../PSScriptAnalyzerSettings.psd1)), then runs
+  `packaging/update-launcher-test.ps1` and `.github/scripts/post-bmc-test.ps1` against
+  stand-in APIs on localhost;
+- "Skrypty sh i pwsh (shellcheck, post-bmc)": ShellCheck on every tracked `.sh`, and
+  `post-bmc-test.ps1` once more in `pwsh` on Linux, where `post-bmc.ps1` runs for real.
+  Like the smoke test, the closing workflow does not run these two;
 - "Konwencja commitów (commitlint)": Conventional Commits, configured in
   [`.commitlintrc.cjs`](../.commitlintrc.cjs); it runs on pull requests only (see
   [CONTRIBUTING.md](../CONTRIBUTING.md)).
