@@ -438,6 +438,10 @@ protection or a ruleset) and mark these checks as required:
   version from `VERSION`, the programs the panel runs have to be in the image, and
   `/diagnose.sh` has to exit cleanly. The closing workflow does not run it (only pytest and
   e2e): every change on `develop` passed it on its own pull request;
+- "Tunel IPsec (strongSwan)": a real IPsec tunnel from Tunnelbox built from the pull request
+  to a strongSwan gateway, with traffic through a forwarded port (`tests/ipsec`, run it
+  locally as [CONTRIBUTING.md](../CONTRIBUTING.md#tests) shows); the closing workflow does
+  not repeat it;
 - "Skrypty PowerShell (Windows PowerShell 5.1)": on Windows, in the PowerShell the users
   have, it parses every tracked `.ps1` and checks it with PSScriptAnalyzer (the fixed rule
   set in [`PSScriptAnalyzerSettings.psd1`](../PSScriptAnalyzerSettings.psd1)), then runs
