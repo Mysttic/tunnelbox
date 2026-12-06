@@ -71,7 +71,7 @@ jobs:
       publishing: ${{ steps.check.outputs.exists == 'false' }}
     steps:
       - name: Pobierz kod
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Odczytaj wersję z pliku VERSION
         id: ver
@@ -117,7 +117,7 @@ jobs:
       TAG: ${{ needs.version.outputs.tag }}
     steps:
       - name: Pobierz kod
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # starsze wydanie (np. ponowne uruchomienie nieudanego przebiegu, gdy wyszła już
       # nowsza wersja) nie może zostać „Latest" — na nie wskazują linki /releases/latest
@@ -240,7 +240,7 @@ jobs:
       GHCR_IMAGE: ghcr.io/mysttic/tunnelbox
     steps:
       - name: Pobierz kod
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Czy to najnowsze wydanie
         id: newest
@@ -355,7 +355,7 @@ jobs:
 
       - name: Pobierz kod
         if: steps.enabled.outputs.on == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # ta sama reguła co w jobie images, liczona w chwili uruchomienia tego joba
       - name: Czy to najnowsze wydanie
