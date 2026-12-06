@@ -24,8 +24,16 @@
 
     Sekrety przychodzą w zmiennych NOTION_TOKEN i NOTION_CALENDAR_DATA_SOURCE_ID i nie trafiają do logu.
 
+    Z -PullRequestUrl wpis powstaje przed wydaniem, gdy otwiera się PR z release/X.Y.Z do main (workflow
+    zamkniecie-wersji.yml, issue #40): Link to adres tego PR-a, a skrypt nie pyta GitHuba o wydanie, którego jeszcze
+    nie ma. Adres wydania składa z numeru (/releases/tag/vX.Y.Z): szuka po nim duplikatu i podaje go w instrukcji
+    publikacji, która przypomina, że post wychodzi po wydaniu. Bieg po wydaniu znajduje taki wpis po tytule.
+
 .EXAMPLE
     ./.github/scripts/post-bmc.ps1 -Version 1.0.1 -DryRun
+
+.EXAMPLE
+    ./.github/scripts/post-bmc.ps1 -Version 3.3.0 -PullRequestUrl https://github.com/Mysttic/tunnelbox/pull/50 -DryRun
 #>
 [CmdletBinding()]
 param(
@@ -38,6 +46,10 @@ param(
 
     # Dane wydania z pliku JSON (pola url, isDraft i isPrerelease jak z gh release view --json); bez niego z GitHuba
     [string]$ReleaseJson,
+
+    # Adres PR-a z release/X.Y.Z do main do pola Link: wpis powstaje przy otwarciu tego PR-a, przed wydaniem, więc
+    # skrypt nie pyta GitHuba o wydanie
+    [string]$PullRequestUrl,
 
     # Historia zmian, domyślnie CHANGELOG.md w katalogu repozytorium
     [string]$Changelog,
@@ -106,12 +118,23 @@ function Hide-Secret([string]$Text) {
     $Text
 }
 
+function Get-Repository {
+    if ($Repository) { return $Repository }
+    if ($env:GITHUB_REPOSITORY) { return $env:GITHUB_REPOSITORY }
+    'Mysttic/tunnelbox'
+}
+
 function Get-Release {
     if ($ReleaseJson) { return (Get-Content -LiteralPath $ReleaseJson -Raw -Encoding UTF8 | ConvertFrom-Json) }
-    $repo = if ($Repository) { $Repository } elseif ($env:GITHUB_REPOSITORY) { $env:GITHUB_REPOSITORY } else { 'Mysttic/tunnelbox' }
-    $json = gh release view "v$Version" --repo $repo --json 'url,isDraft,isPrerelease'
+    $json = gh release view "v$Version" --repo (Get-Repository) --json 'url,isDraft,isPrerelease'
     if ($LASTEXITCODE -ne 0) { throw "gh release view v$($Version): kod wyjścia $LASTEXITCODE (czy wydanie v$Version istnieje?)" }
     ($json -join "`n") | ConvertFrom-Json
+}
+
+# Adres wydania vX.Y.Z złożony z numeru, taki, jaki GitHub poda po wydaniu: przed wydaniem jeszcze go nie zna
+function Get-ReleaseUrl {
+    $server = if ($env:GITHUB_SERVER_URL) { $env:GITHUB_SERVER_URL.TrimEnd('/') } else { 'https://github.com' }
+    '{0}/{1}/releases/tag/v{2}' -f $server, (Get-Repository), $Version
 }
 
 # Część CHANGELOG.md spod nagłówka „## [X.Y.Z]” (dawne części mają numer bez nawiasów) do następnego nagłówka
@@ -338,6 +361,10 @@ function New-PageContent($Post, $Kind, $Blocks) {
     $notes.Add((New-Block 'bulleted_list_item' (ConvertTo-RichText "Kategoria: $Category.")))
     $notes.Add((New-Block 'bulleted_list_item' (ConvertTo-RichText 'Zdjęcie: poziomy zrzut angielskiego panelu z nowością tej wersji; gotowe zrzuty są w docs/img/en.')))
     $notes.Add((New-Block 'bulleted_list_item' (ConvertTo-RichText 'Tekst: prosty angielski, bez kodu, poleceń, ścieżek, nazw plików, zmiennych i numerów issue; zdanie o Fortinecie zostaje. Gdy BMC odrzuci zapis („Something went wrong”), przeredaguj zdanie, które go blokuje.')))
+    if ($PullRequestUrl) {
+        $releaseLink = Format-Link (Get-ReleaseUrl)
+        $notes.Add((New-Block 'bulleted_list_item' (ConvertTo-RichText "Wpis powstał przy otwarciu PR-a wydania, przed wydaniem. Post publikuj po wydaniu ($releaseLink): gdy dzień wydania wypada w dniu Terminu tego wpisu albo później, przenieś wpis na dzień po wydaniu.")))
+    }
     $omitted = @($Post.Omitted)
     if ($omitted.Count) {
         $notes.Add((New-Block 'bulleted_list_item' (ConvertTo-RichText 'Pominięte w tekście posta (przeredaguj, jeśli mają w nim być):')))
@@ -458,19 +485,17 @@ function Invoke-Notion([string]$Path, $Body, [string]$What) {
     }
 }
 
-# Wpis tej wersji: Typ „Post BMC” i ten sam Link (adres wydania) albo ten sam tytuł, gdyby Link zmienił się na
-# adres posta w BMC
-function Find-Existing([string]$DataSource, [string]$Link, [string]$Title) {
+# Wpis tej wersji: Typ „Post BMC” i jeden z Linków (adres wydania, przed wydaniem też adres PR-a wydania) albo ten
+# sam tytuł, gdyby Link zmienił się na adres posta w BMC. Po tytule bieg po wydaniu znajduje wpis z zamknięcia wersji
+function Find-Existing([string]$DataSource, [string[]]$Links, [string]$Title) {
+    $same = New-Object System.Collections.Generic.List[object]
+    foreach ($one in @($Links | Select-Object -Unique)) { $same.Add([ordered]@{ property = 'Link'; url = [ordered]@{ equals = $one } }) }
+    $same.Add([ordered]@{ property = 'Zadanie'; title = [ordered]@{ equals = $Title } })
     $body = [ordered]@{
         filter = [ordered]@{
             and = @(
                 [ordered]@{ property = 'Typ'; select = [ordered]@{ equals = $PostType } },
-                [ordered]@{
-                    or = @(
-                        [ordered]@{ property = 'Link'; url = [ordered]@{ equals = $Link } },
-                        [ordered]@{ property = 'Zadanie'; title = [ordered]@{ equals = $Title } }
-                    )
-                }
+                [ordered]@{ or = $same.ToArray() }
             )
         }
         page_size = 1
@@ -523,11 +548,20 @@ function Format-Day([datetime]$Day) { $Day.ToString('yyyy-MM-dd', [System.Global
 function Invoke-Main {
     if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "numer wersji ma postać X.Y.Z, np. 1.0.1 (podano '$Version')" }
 
-    $release = Get-Release
-    if ($release.isDraft) { Write-Note "Wydanie v$Version jest szkicem, więc nie dostaje posta BMC."; return }
-    if ($release.isPrerelease) { Write-Note "Wydanie v$Version jest wstępne, więc nie dostaje posta BMC."; return }
-    $link = [string]$release.url
-    if ($link -notmatch '^https://') { throw "wydanie v$Version nie ma adresu (url: '$link')" }
+    if ($PullRequestUrl) {
+        # Przed wydaniem: Link do PR-a wydania, a duplikat także po adresie przyszłego wydania
+        if ($PullRequestUrl -notmatch '^https://') { throw "adres PR-a wydania musi zaczynać się od https:// (podano '$PullRequestUrl')" }
+        $link = $PullRequestUrl
+        $links = @($link, (Get-ReleaseUrl))
+    }
+    else {
+        $release = Get-Release
+        if ($release.isDraft) { Write-Note "Wydanie v$Version jest szkicem, więc nie dostaje posta BMC."; return }
+        if ($release.isPrerelease) { Write-Note "Wydanie v$Version jest wstępne, więc nie dostaje posta BMC."; return }
+        $link = [string]$release.url
+        if ($link -notmatch '^https://') { throw "wydanie v$Version nie ma adresu (url: '$link')" }
+        $links = @($link)
+    }
 
     $path = if ($Changelog) { $Changelog } else { Join-Path $PSScriptRoot '../../CHANGELOG.md' }
     $blocks = @(Split-Markdown (Get-ChangelogSection $path))
@@ -545,7 +579,7 @@ function Invoke-Main {
 
     $latest = $null
     if ($notion) {
-        $existing = Find-Existing $dataSource $link $title
+        $existing = Find-Existing $dataSource $links $title
         if ($existing) { Write-Note ('Wpis „{0}” już jest w kalendarzu ({1}), drugiego nie dodaję.' -f $title, $existing.url); return }
         $latest = Get-LatestTermin $dataSource
     }

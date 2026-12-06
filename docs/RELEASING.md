@@ -1,8 +1,11 @@
 # Releasing a new version (for the maintainer)
 
-A release is built automatically when a **`develop` → `main` pull request is merged**.
-The pipeline ([.github/workflows/release.yml](../.github/workflows/release.yml)) runs these
-jobs, in this order:
+A finished version waits on its own `release/X.Y.Z` branch, and the release is built
+automatically when the **`release/X.Y.Z` → `main` pull request is merged** on the release
+day Mysttic picks (the branches and the release rules are in
+[CONTRIBUTING.md](../CONTRIBUTING.md#branches-and-releases)). The pipeline
+([.github/workflows/release.yml](../.github/workflows/release.yml)) runs these jobs, in this
+order:
 
 1. **`version`** — reads the number from the [`VERSION`](../VERSION) file (format `X.Y.Z`).
    If the tag `vX.Y.Z` already exists, it **skips the release** (the run ends green and all
@@ -22,9 +25,10 @@ jobs, in this order:
    (`programistticsolutions/tunnelbox`) without rebuilding and syncs the description from
    [`README.md`](../README.md). Nothing waits for it, so a Docker Hub problem never holds
    the release back.
-5. **`post-bmc`**: adds the draft of the Buy Me a Coffee post to the Notion calendar, see
-   [The Buy Me a Coffee post](#the-buy-me-a-coffee-post-job-post-bmc). A Notion problem
-   ends in a warning and never holds the release back.
+5. **`post-bmc`**: makes sure the draft of the Buy Me a Coffee post is in the Notion
+   calendar. It normally comes from the closing of the version, and this job finds it and
+   adds nothing; see [The Buy Me a Coffee post](#the-buy-me-a-coffee-post-job-post-bmc). A
+   Notion problem ends in a warning and never holds the release back.
 6. **`report-failure`**: when any of the jobs above but `post-bmc` fails or runs out of
    time, opens an issue labelled `release-failed` (or comments on the open one).
 
@@ -41,36 +45,83 @@ Users install Tunnelbox in one of two ways:
 
 ## How to release
 
-1. **Bump [`VERSION`](../VERSION)** on the `develop` branch, e.g. to `3.1.0` (it has to
-   differ from the previous one — otherwise the release is skipped). This is the step
-   that is easiest to forget.
-2. **Add a section to [`CHANGELOG.md`](../CHANGELOG.md)** for that number
-   (`## [X.Y.Z] - YYYY-MM-DD` plus Added/Changed/Fixed), or rename `## [Unreleased]` to
-   it when changes have been collected there. The release notes are
+A version is closed by the steps of rule 3 of the
+[release rules](../CONTRIBUTING.md#release-rules), waits on its `release/X.Y.Z` branch and
+goes out on its release day:
+
+1. **Get `## [Unreleased]` ready on `develop`.** Every pull request with a notable change
+   adds its entry to [`CHANGELOG.md`](../CHANGELOG.md) there (Added/Changed/Fixed). Before
+   the closing, the section has to read like the version's own: a short summary under the
+   heading, then the entries. The release notes are
    [`packaging/release-notes-header.md`](../packaging/release-notes-header.md) followed by
    that section (under "Changes in this version"), and the changelog ships inside the
-   package. If the section is missing, the workflow warns and the notes come out
-   incomplete. The same section becomes the Buy Me a Coffee post, so write its first
-   sentence and the bold titles of the entries in plain English, without code.
-3. Open a `develop` → `main` pull request. **CI**
-   ([.github/workflows/ci.yml](../.github/workflows/ci.yml)) runs the backend and e2e tests
-   and checks the commit messages — everything has to be green.
-4. Merge the pull request. The **Release** workflow builds and publishes the release.
+   package. The same section becomes the Buy Me a Coffee post, so write its first sentence
+   and the bold titles of the entries in plain English, without code. Fixes go through a
+   pull request into `develop`; [`VERSION`](../VERSION) stays as it is, since the closing
+   raises it.
+2. **Open the version branch:** `release/X.Y.Z` from the tip of the newest waiting
+   `release/*`, or from `main` when none waits, with the empty opening commit
+   `Release X.Y.Z`, and its pull request into `main` **as a draft** (`gh pr create --draft`,
+   titled `Release X.Y.Z: …`, with a `Closes #N` line for every issue of the version), to
+   which Mysttic pins the reminder of the release day. The number has to be higher than
+   every earlier one, otherwise the release is skipped.
+3. **The closing workflow closes the version** as soon as the pull request opens
+   ([.github/workflows/zamkniecie-wersji.yml](../.github/workflows/zamkniecie-wersji.yml)):
+   1. a commit on top of `develop`, `chore(release): wersja X.Y.Z`: `VERSION` becomes
+      `X.Y.Z` and `## [Unreleased]` becomes `## [X.Y.Z]`, with no date, since the release
+      day is not known yet;
+   2. the merge of that `develop` into `release/X.Y.Z`;
+   3. the version check (`VERSION` equal to the `X.Y.Z` of the branch, a `## [X.Y.Z]`
+      section with content) and the backend and e2e tests of
+      [`ci.yml`](../.github/workflows/ci.yml) on the merge;
+   4. one `git push --atomic` of both branches: when either of them moved during the run,
+      neither changes;
+   5. the green status "gotowość wydania" on the new tip of the version branch;
+   6. the "Post BMC" entry in the Notion calendar, with the link of the pull request
+      ([The Buy Me a Coffee post](#the-buy-me-a-coffee-post-job-post-bmc)).
+
+   Until step 5 the "gotowość wydania" check of `ci.yml` on the pull request is red: the
+   merge result still has the number of `main`. A failure in steps 1 to 4 pushes nothing,
+   and the summary of the run says why: an empty or missing `## [Unreleased]` (nothing to
+   release), a merge conflict (a forward merge of rule 9 or 10 is missing), red tests or a
+   rejected push. Fix the cause through a pull request into `develop`, then close and
+   reopen the pull request into `main`, which starts the closing over. *Re-run* after a
+   successful push sets no status, because the run finds the number on the branch and
+   skips steps 1 to 5; closing and reopening runs the "gotowość wydania" check of `ci.yml`
+   instead. A version branch that already carries its number (a production fix of rule 10,
+   a second pull request after a failed release) stays as it is, and the run only adds the
+   Notion entry if it is missing.
+
+   The workflow uses only `GITHUB_TOKEN`, with no personal token and no GitHub App, and
+   writes nothing to `main`. That token cannot get the `workflows` permission, so GitHub may
+   refuse the push of a version that changes files under `.github/workflows`; the run then
+   stops with nothing pushed, and the version closes by hand
+   ([rule 3](../CONTRIBUTING.md#release-rules), "By hand"). So does the version that brings
+   the workflow, 3.3.0: a pull request into `main` takes its workflows from the merge
+   result, which on opening has none yet.
+4. **On the release day**, Mysttic marks the pull request ready for review and merges it
+   with the "gotowość wydania" check green. It runs no tests, since its content passed them
+   on the way in. The **Release** workflow builds and publishes the release.
 5. Done, no manual steps on GitHub. The registry image comes first, and it takes a while:
    `linux/arm/v7` and `linux/arm64` are built under emulation (up to about an hour on a
-   cold cache). The release with the ZIP follows right after it, then the draft of the
-   Buy Me a Coffee post in the Notion calendar, which you publish by hand.
+   cold cache). The release with the ZIP follows right after it. The draft of the Buy Me a
+   Coffee post has waited in the Notion calendar since the closing, and you publish it by
+   hand.
 
-> To ship a fix with no code change, bump `VERSION` alone and merge.
+> To release with no code change (a rebuild on fresh base images, say), close a version
+> whose `## [Unreleased]` says just that.
 
 After releasing, it is worth checking that:
 
 - the release `vX.Y.Z` with `tunnelbox-X.Y.Z.zip` is in this repository's Releases;
-- the image tags exist for all three platforms —
+- the image tags exist for all three platforms:
   `docker buildx imagetools inspect ghcr.io/mysttic/tunnelbox:X.Y.Z` (and the same on
   Docker Hub, if configured);
-- the Notion calendar "🎸 Zadania" has the entry `Post BMC: Tunnelbox X.Y.Z` (or the
-  summary of the `post-bmc` job says why not).
+- the Notion calendar "🎸 Zadania" has the entry `Post BMC: Tunnelbox X.Y.Z`, made at the
+  closing (or the summary of a `post-bmc` job says why not).
+
+Then the release day joins the version's heading (`## [X.Y.Z] - YYYY-MM-DD`, the day
+`vX.Y.Z` was published, in Poland) through a pull request into `develop`.
 
 ### When a job fails
 
@@ -95,10 +146,18 @@ The tag `vX.Y.Z` is created only when `release` succeeds:
   ticked skips the tag check and publishes anyway, so use it only when re-running the
   failed job is no longer possible.
 - **`images` or `release` failed**: there is no tag yet, so the next push to `main` (even
-  without a `VERSION` change) or a plain *Run workflow* publishes `vX.Y.Z` from that newer
-  commit. That is the way to ship a code fix for the failure: merge it without bumping
-  `VERSION`, and do not re-run the old failed run afterwards. Until the release is out,
-  merge nothing unrelated into `main`.
+  without a `VERSION` change) or a plain *Run workflow* on `main` publishes `vX.Y.Z` from
+  that newer commit. That is the way to ship a code fix for the failure: a `fix/*` branch
+  from `release/X.Y.Z` with a pull request into it, then a second pull request from
+  `release/X.Y.Z` into `main`, both without bumping `VERSION`. Opening the second one runs
+  the closing workflow, which finds the number and adds no second Notion entry, and merging
+  it publishes the version. Do not re-run the old failed run afterwards, and merge no other
+  version into `main` until the release is out. The fix then moves forward into the later
+  `release/*` branches and into `develop`, as in rule 9.
+
+**Run workflow only on `main`.** The `version` job does not check the branch, and the
+version branches and `develop` carry a raised number with no tag for days: *Run workflow*
+on one of them would publish that version ahead of its day.
 
 Close the issue once the release is complete.
 
@@ -182,6 +241,12 @@ reads the new scheme and change the scheme after that. The consistency of the th
 `test_kontrakt_wydania_jest_ten_sam_w_trzech_miejscach` in
 [`tests/test_packaging.py`](../tests/test_packaging.py).
 
+What the helper refuses (a bad version number, no release, no package, a file from anywhere
+else, a wrong size) is tested against a stand-in for the releases API on localhost:
+`powershell -File packaging\update-launcher-test.ps1`, also in CI. Only that test passes
+another API address (`-ReleasesApi`): Windows gives the helper just the address from the
+panel, and the download origin stays fixed in the script.
+
 ### The bridge for 3.0.0 panels
 
 Tunnelbox 3.0.0 reads the hub: releases tagged `tunnelbox-vX.Y.Z` in `Mysttic/Mysttic`, and
@@ -220,13 +285,19 @@ The project pages are maintained in the hub repository, not here:
 
 ## The Buy Me a Coffee post (job `post-bmc`)
 
-Buy Me a Coffee has no API for posts, so the release prepares a draft and the author
-publishes it on [buymeacoffee.com/mysttic](https://buymeacoffee.com/mysttic) (issue #16).
-Once the release is published, the `post-bmc` job of `release.yml` runs
-[`post-bmc.yml`](../.github/workflows/post-bmc.yml), and
-[`.github/scripts/post-bmc.ps1`](../.github/scripts/post-bmc.ps1) adds one entry to the
-Notion calendar "🎸 Zadania". The script is copied from Chatt (which took it from
-MystticRock), so a fix in one of them carries over with few changes.
+Buy Me a Coffee has no API for posts, so a draft waits in the Notion calendar "🎸 Zadania"
+and the author publishes it on [buymeacoffee.com/mysttic](https://buymeacoffee.com/mysttic)
+(issue #16). The entry is made when the version closes (issue #40): the `post-bmc` job of
+the closing workflow ([zamkniecie-wersji.yml](../.github/workflows/zamkniecie-wersji.yml))
+runs [`post-bmc.yml`](../.github/workflows/post-bmc.yml) with the version, the link of the
+pull request into `main` (input `link`) and the version branch, whose `CHANGELOG.md` already
+has the section (input `ref`), and
+[`.github/scripts/post-bmc.ps1`](../.github/scripts/post-bmc.ps1) adds one entry. Once the
+release is published, the `post-bmc` job of `release.yml` runs the same workflow as a
+backup: it finds the entry of the closing by its title and adds nothing, or makes the entry
+when the closing made none (a version closed by hand, a Notion error at the closing). The
+script is copied from Chatt (which took it from MystticRock), so a fix in one of them
+carries over with few changes.
 
 | Property | Value |
 |---|---|
@@ -234,7 +305,7 @@ MystticRock), so a fix in one of them carries over with few changes.
 | Typ | `Post BMC` |
 | Status | `Planowany` |
 | Termin | tomorrow in Poland at the earliest, and at least 3 days after the latest Termin among the `Post BMC` entries of every project |
-| Link | the GitHub Release, which is also how a second run finds the entry |
+| Link | the pull request from `release/X.Y.Z` into `main` when the closing makes the entry, the GitHub Release when the release does; a second run finds the entry by Link or title |
 | Description | the kind of version, the visibility in Buy Me a Coffee and the category `Tunnelbox` |
 
 The visibility follows the number: X.0.0 is Public, X.Y.0 goes to the members with Release
@@ -256,21 +327,30 @@ comes from that section of `CHANGELOG.md`:
 - issue numbers in parentheses are dropped. A sentence or a title with code, a file name or
   an issue number stays out of the post, and the instructions list it for rewording.
 
+An entry made at the closing comes before the release, so the script does not ask GitHub
+about the release: it makes the release link from the number (`/releases/tag/vX.Y.Z`), and
+the publishing instructions say that the post goes out after the release. When the release
+day falls on the entry's Termin or later, move the entry to the day after the release.
+
 Every entry of the section goes into "What changed", the ones for the maintainer too: pick
 what readers care about when you copy the post. LinkedIn gets the published post copied by
 hand; nothing here prepares it.
 
-- One entry per release: a second run for the same version finds it by Link or title and
-  adds nothing. Prereleases and drafts get no entry.
+- One entry per version: a reopened pull request into `main` and the `post-bmc` job of the
+  release find it by Link (the pull request, or the release link made from the number) or
+  by title and add nothing. Prereleases and drafts get no entry.
 - A Notion error or missing secrets end the job with a warning and a sentence in its
-  summary, the release stays green and `report-failure` opens no issue. The entry then
-  comes from *Actions, Post BMC, Run workflow* on `main` with the version number; "Tylko
+  summary; the closing and the release stay green, and `report-failure` opens no issue. The
+  entry then comes from the release, or from *Actions, Post BMC, Run workflow* on `main`:
+  with the version number for a released version, and before the release also with the
+  link of the pull request into `main` (`link`) and the version branch (`ref`). "Tylko
   podgląd" prints the entry and its date and writes nothing.
 - Secrets: `NOTION_TOKEN` (a Notion integration with Read content and Insert content,
   connected only to "🎸 Zadania") and `NOTION_CALENDAR_DATA_SOURCE_ID` (the id of that
   database's data source).
 - The script has a test with a stand-in for the Notion API on localhost, with no Notion and
-  no GitHub: `powershell -File .github\scripts\post-bmc-test.ps1`.
+  no GitHub, including the entry made at the closing and the release run that finds it:
+  `powershell -File .github\scripts\post-bmc-test.ps1`.
 
 ## Documentation and languages
 
@@ -314,8 +394,10 @@ the generator knows them all, and the table of contents matches the headings.
 
 ## Tests
 
-CI runs on **every pull request** — to `develop` and to `main` — and on demand
-(*Run workflow*). Locally:
+CI runs on **every pull request into `develop` and into `release/**`**, from any source
+branch, and on demand (*Run workflow*). A pull request into `main` starts the workflow too,
+but runs only the "gotowość wydania" check: what reached `release/X.Y.Z` was tested on its
+way in, and the closing workflow tests the merge of `develop` before pushing it. Locally:
 
 ```bash
 # backend (pytest)
@@ -324,16 +406,68 @@ python -m pytest tests -q
 
 # frontend e2e (Playwright)
 cd tests/e2e && npm ci && npx playwright install chromium && npx playwright test
+
+# container smoke test (Docker): build the image, start a container, check it
+docker build -t tunnelbox:ci . && bash tests/kontener/test-dymny.sh
+
+# sh scripts (ShellCheck)
+git ls-files -z '*.sh' | xargs -0 shellcheck
 ```
 
-For CI to actually **block** a merge, protect `develop` and `main` on GitHub (branch
+The PowerShell scripts, on Windows in Windows PowerShell 5.1 (the analysis needs
+`Install-Module PSScriptAnalyzer -Scope CurrentUser`; on a console without Polish letters,
+code page 437 on an English Windows, run `chcp 65001` before the tests):
+
+```powershell
+powershell -File .github\scripts\analiza-ps1.ps1
+powershell -File packaging\update-launcher-test.ps1
+powershell -File .github\scripts\post-bmc-test.ps1
+```
+
+For CI to actually **block** a merge, protect `develop` and `release/**` on GitHub (branch
 protection or a ruleset) and mark these checks as required:
 
-- "Testy backendu (pytest)"
-- "Testy e2e (Playwright)"
-- "Konwencja commitów (commitlint)" — Conventional Commits, configured in
-  [`.commitlintrc.json`](../.commitlintrc.json); it runs on pull requests only (see
+- "Testy backendu (pytest)": on a pull request into `release/**` it also runs the version
+  check (`VERSION` equal to the `X.Y.Z` of the branch, a `## [X.Y.Z]` section in
+  `CHANGELOG.md`) before the tests;
+- "Testy e2e (Playwright)";
+- "Test dymny obrazu (amd64)": builds the `linux/amd64` image from the `Dockerfile` (no
+  QEMU, layers from the Actions cache the `release` job fills on every release) and runs
+  [`tests/kontener/test-dymny.sh`](../tests/kontener/test-dymny.sh) on it. The container
+  starts as in `docker-compose.yml` (privileged, init); the panel has to answer with the
+  version from `VERSION`, the programs the panel runs have to be in the image, and
+  `/diagnose.sh` has to exit cleanly. The closing workflow does not run it (only pytest and
+  e2e): every change on `develop` passed it on its own pull request;
+- "Tunel IPsec (strongSwan)": a real IPsec tunnel from Tunnelbox built from the pull request
+  to a strongSwan gateway, with traffic through a forwarded port (`tests/ipsec`, run it
+  locally as [CONTRIBUTING.md](../CONTRIBUTING.md#tests) shows); the closing workflow does
+  not repeat it;
+- "Skrypty PowerShell (Windows PowerShell 5.1)": on Windows, in the PowerShell the users
+  have, it parses every tracked `.ps1` and checks it with PSScriptAnalyzer (the fixed rule
+  set in [`PSScriptAnalyzerSettings.psd1`](../PSScriptAnalyzerSettings.psd1)), then runs
+  `packaging/update-launcher-test.ps1` and `.github/scripts/post-bmc-test.ps1` against
+  stand-in APIs on localhost;
+- "Skrypty sh i pwsh (shellcheck, post-bmc)": ShellCheck on every tracked `.sh`, and
+  `post-bmc-test.ps1` once more in `pwsh` on Linux, where `post-bmc.ps1` runs for real.
+  Like the smoke test, the closing workflow does not run these two;
+- "Konwencja commitów (commitlint)": Conventional Commits, configured in
+  [`.commitlintrc.cjs`](../.commitlintrc.cjs); it runs on pull requests only (see
   [CONTRIBUTING.md](../CONTRIBUTING.md)).
+
+The closing workflow, though, pushes its own commits to `develop` and `release/X.Y.Z` with
+`GITHUB_TOKEN`, and those commits carry no checks yet. A protection of these branches that
+requires pull requests or status checks rejects that push unless GitHub Actions may bypass
+it; with no way to let it through, every version closes by hand
+([rule 3](../CONTRIBUTING.md#release-rules), "By hand").
+
+On `main`, require "gotowość wydania" with any source: `ci.yml` reports it as a check, and
+the closing workflow sets it as a commit status. It fails when the source branch of the
+pull request is not a `release/X.Y.Z` of this repository or when the merge result lacks the
+number of that branch, so it stays red until the version is closed. `main` may keep
+requiring the test checks as well: on the release pull request each of those jobs is
+skipped, and a skipped job reports success, so the checks pass without running anything.
+A workflow that did not start at all would leave them waiting as *Expected*, and the pull
+request could be merged only by bypassing the protection.
 
 ## Notes
 

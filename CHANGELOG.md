@@ -4,8 +4,28 @@ Every notable change to **Tunnelbox** (formerly FortiVPN 2). The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning follows
 [SemVer](https://semver.org/).
 
-When releasing a new version, **add a section here** for the number in the `VERSION`
-file — the release workflow pulls it into the GitHub release notes automatically.
+Every pull request with a notable change **adds its entry under `## [Unreleased]`** on
+`develop`; the first one after a closing creates that heading. Closing a version
+([release rules](CONTRIBUTING.md#release-rules), rule 3) turns `## [Unreleased]` into the
+section of the number in the `VERSION` file, `## [X.Y.Z]`, with no date until the version is
+released. CI checks the section on the way into `release/X.Y.Z`, and the release workflow
+pulls it into the GitHub release notes automatically.
+
+## [3.3.0]
+
+A maintenance release: the panel works as before, and every version is now checked far
+more thoroughly before it goes out.
+
+### Changed
+- **Every version passes many more automatic checks before its release.** The tests now
+  build the container image and check that it starts with every tool it needs, check every
+  Windows script in Windows PowerShell 5.1 and every shell script with ShellCheck, try the
+  Windows update helper against a stand-in for the releases page, follow a connection from
+  its start to the cleanup, failures included, and bring a real IPsec tunnel up through a
+  strongSwan gateway.
+- **Finished versions wait for their release day.** A version now waits on a branch of its
+  own until the day it is released, and closing it gives it its number, its changelog
+  section and the draft of its Buy Me a Coffee post automatically.
 
 ## [3.2.0] - 2026-11-26
 
