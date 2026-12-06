@@ -25,7 +25,8 @@ more thoroughly before it goes out.
   strongSwan gateway.
 - **Finished versions wait for their release day.** A version now waits on a branch of its
   own until the day it is released, and closing it gives it its number, its changelog
-  section and the draft of its Buy Me a Coffee post automatically.
+  section and the draft of its Buy Me a Coffee post automatically. The draft is in English
+  and named after the post.
 
 ## [3.2.0] - 2026-11-26
 
