@@ -13,10 +13,10 @@ name: Zamknięcie wersji
 #    któraś z gałęzi ruszyła w trakcie biegu, push nie zmienia żadnej;
 # 5. status „gotowość wydania” na scaleniu. Push tokenem GITHUB_TOKEN nie uruchamia innych
 #    workflow, więc job gotowości z ci.yml sam na tym commicie nie pobiegnie;
-# 6. wpis „Post BMC” w kalendarzu Notion z linkiem do tego PR-a (post-bmc.yml). Job post-bmc
-#    w release.yml znajduje go po wydaniu po tytule i drugiego nie dodaje. Przypomnienie
-#    o dniu wydania Mysttic zakłada w kalendarzu sam: żaden workflow nie zakłada wpisu
-#    „Merge PR”.
+# 6. wpis Post BMC „Tunnelbox X.Y.Z: …” w kalendarzu Notion z linkiem do tego PR-a
+#    (post-bmc.yml). Job post-bmc w release.yml znajduje go po wydaniu po numerze wersji na
+#    początku nazwy i drugiego nie dodaje. Przypomnienie o dniu wydania Mysttic zakłada
+#    w kalendarzu sam: żaden workflow nie zakłada wpisu „Merge PR”.
 #
 # Kroki 1, 2 i 4 to .github/scripts/zamkniecie-wersji.py (test na lokalnych repozytoriach git:
 # tests/test_zamkniecie_wersji.py), a strażnik wersji to ten sam krok co w ci.yml.

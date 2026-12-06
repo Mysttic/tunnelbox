@@ -8,18 +8,21 @@ name: Post BMC
 #   z gałęzi wersji (wejście ref). Wydania jeszcze nie ma, więc skrypt nie pyta o nie GitHuba;
 #   instrukcja publikacji we wpisie mówi, że post wychodzi po wydaniu;
 # - z workflow „Release” (job post-bmc) po publikacji każdego wydania, z Linkiem do wydania.
-#   Wpis z zamknięcia wersji znajduje po tytule i drugiego nie dodaje;
+#   Wpis z zamknięcia wersji znajduje po numerze wersji na początku nazwy i drugiego nie
+#   dodaje;
 # - ręcznie: Run workflow na main z numerem wersji robi wpis dla istniejącego wydania (np. po
 #   błędzie Notion), a „Tylko podgląd” wypisuje wpis i Termin w logu i podsumowaniu, bez
 #   zapisu. Z adresem PR-a (link) i gałęzią wersji (ref) robi wpis przed wydaniem, jak
 #   zamknięcie wersji.
 #
 # Treść wpisu i regułę Terminu opisuje .github/scripts/post-bmc.ps1 (i docs/RELEASING.md,
-# „The Buy Me a Coffee post”). Jeden wpis na wersję: drugi bieg znajduje go po Link albo
-# tytule. Wydania wstępne i szkice nie dostają wpisu. Błąd Notion nie oznacza wydania ani
-# zamknięcia wersji jako nieudanego: skrypt kończy się ostrzeżeniem i zdaniem w podsumowaniu,
-# a continue-on-error w kroku łapie resztę (job, który woła ten workflow, nie może mieć
-# continue-on-error). Wzór: ten sam workflow w MystticRock i Chatt.
+# „The Buy Me a Coffee post”). Nazwa wpisu to tytuł posta, a wszystko, co skrypt pisze we
+# wpisie, jest po angielsku, jak w Chatt (Mysttic/Chatt#162). Jeden wpis na wersję: drugi
+# bieg znajduje go po Link albo numerze wersji na początku nazwy. Wydania wstępne i szkice
+# nie dostają wpisu. Błąd Notion nie oznacza wydania ani zamknięcia wersji jako nieudanego:
+# skrypt kończy się ostrzeżeniem i zdaniem w podsumowaniu, a continue-on-error w kroku łapie
+# resztę (job, który woła ten workflow, nie może mieć continue-on-error). Wzór: ten sam
+# workflow w MystticRock i Chatt.
 #
 # Linux, bo skrypt potrzebuje tylko pwsh i gh. Sekrety: NOTION_TOKEN (integracja Notion
 # z uprawnieniami Read content i Insert content, podłączona tylko do bazy „🎸 Zadania”)

@@ -117,8 +117,9 @@ After releasing, it is worth checking that:
 - the image tags exist for all three platforms:
   `docker buildx imagetools inspect ghcr.io/mysttic/tunnelbox:X.Y.Z` (and the same on
   Docker Hub, if configured);
-- the Notion calendar "🎸 Zadania" has the entry `Post BMC: Tunnelbox X.Y.Z`, made at the
-  closing (or the summary of a `post-bmc` job says why not).
+- the Notion calendar "🎸 Zadania" has the entry of the version, named after its post
+  (`Tunnelbox X.Y.Z: …`), made at the closing (or the summary of a `post-bmc` job says why
+  not).
 
 Then the release day joins the version's heading (`## [X.Y.Z] - YYYY-MM-DD`, the day
 `vX.Y.Z` was published, in Poland) through a pull request into `develop`.
@@ -294,32 +295,37 @@ pull request into `main` (input `link`) and the version branch, whose `CHANGELOG
 has the section (input `ref`), and
 [`.github/scripts/post-bmc.ps1`](../.github/scripts/post-bmc.ps1) adds one entry. Once the
 release is published, the `post-bmc` job of `release.yml` runs the same workflow as a
-backup: it finds the entry of the closing by its title and adds nothing, or makes the entry
-when the closing made none (a version closed by hand, a Notion error at the closing). The
-script is copied from Chatt (which took it from MystticRock), so a fix in one of them
-carries over with few changes.
+backup: it finds the entry of the closing by the version at the start of its name and adds
+nothing, or makes the entry when the closing made none (a version closed by hand, a Notion
+error at the closing). The script is copied from Chatt (which took it from MystticRock), so
+a fix in one of them carries over with few changes.
 
 | Property | Value |
 |---|---|
-| Zadanie | `Post BMC: Tunnelbox <version>` |
-| Typ | `Post BMC` |
+| Zadanie | the post's title, `Tunnelbox <version>: ...` (below) |
+| Typ | `Post BMC`, and `Post BMC - Patch` for a patch version (X.Y.Z with Z above 0) |
 | Status | `Planowany` |
-| Termin | tomorrow in Poland at the earliest, and at least 3 days after the latest Termin among the `Post BMC` entries of every project |
-| Link | the pull request from `release/X.Y.Z` into `main` when the closing makes the entry, the GitHub Release when the release does; a second run finds the entry by Link or title |
-| Description | the kind of version, the visibility in Buy Me a Coffee and the category `Tunnelbox` |
+| Termin | tomorrow in Poland at the earliest, and at least 3 days after the latest Termin among the `Post BMC` and `Post BMC - Patch` entries of every project |
+| Link | the pull request from `release/X.Y.Z` into `main` when the closing makes the entry, the GitHub Release when the release does |
+| Description | the kind of version, the visibility in Buy Me a Coffee and the category, such as `Kind: Minor. Visibility: Release Supporter and All Updates Supporter. Category: Tunnelbox.` |
+
+Everything the script writes in the entry is in English, as in Chatt (Mysttic/Chatt#162),
+so the entry does not mix languages: the name, the description, the instructions and the
+post. Only the property names and the `Planowany` status belong to the shared calendar and
+stay as they are.
 
 The visibility follows the number: X.0.0 is Public, X.Y.0 goes to the members with Release
 Supporter and All Updates Supporter, X.Y.Z only to All Updates Supporter. To publish on
 another day, move the entry in the calendar.
 
 The entry starts with the publishing instructions, which are not for copying: the
-visibility, the category, the picture and what was left out of the text. "Treść do
-skopiowania" holds the post, and a toggle holds the whole section of the version. The post
-comes from that section of `CHANGELOG.md`:
+visibility, the category, the picture and what was left out of the text. "Text to copy"
+holds the post, and the "Full changelog" toggle holds the whole section of the version. The
+post comes from that section of `CHANGELOG.md`:
 
 - the title is `Tunnelbox <version>: ` and the first sentence of the section's summary up
   to its first colon, or the first bold title of an entry when that sentence was left out
-  or the section has no summary;
+  or the section has no summary; the same title names the entry;
 - then the summary, "What changed" with the bold titles of the entries, where to get
   Tunnelbox (the image on Docker Hub, its store, and the project page with the package),
   the sentence "Tunnelbox is an independent project, not affiliated with or endorsed by
@@ -337,8 +343,10 @@ what readers care about when you copy the post. LinkedIn gets the published post
 hand; nothing here prepares it.
 
 - One entry per version: a reopened pull request into `main` and the `post-bmc` job of the
-  release find it by Link (the pull request, or the release link made from the number) or
-  by title and add nothing. Prereleases and drafts get no entry.
+  release look among the entries of both types for the same Link (the pull request, or the
+  release link made from the number) or a name that starts with `Tunnelbox <version>:` (or
+  the older `Post BMC: Tunnelbox <version>`), and add nothing when they find one. The title
+  after the colon can be reworded. Prereleases and drafts get no entry.
 - A Notion error or missing secrets end the job with a warning and a sentence in its
   summary; the closing and the release stay green, and `report-failure` opens no issue. The
   entry then comes from the release, or from *Actions, Post BMC, Run workflow* on `main`:
