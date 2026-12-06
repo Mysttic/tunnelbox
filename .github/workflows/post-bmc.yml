@@ -2,18 +2,27 @@ name: Post BMC
 
 # Szkic posta Buy Me a Coffee o wydaniu jako wpis w kalendarzu Notion „🎸 Zadania”
 # (Mysttic/tunnelbox#16). Buy Me a Coffee nie ma API do postów, więc post publikuje autor,
-# przenosząc tekst z wpisu. Biegnie na dwa sposoby:
-# - z workflow „Release” (job post-bmc) po publikacji każdego wydania;
-# - ręcznie: Run workflow na main z numerem wersji robi wpis dla istniejącego wydania
-#   (np. po błędzie Notion), a „Tylko podgląd” wypisuje wpis i Termin w logu i podsumowaniu,
-#   bez zapisu.
+# przenosząc tekst z wpisu. Biegnie na trzy sposoby:
+# - z workflow „Zamknięcie wersji” (job post-bmc), gdy otwiera się PR z release/X.Y.Z do main
+#   (Mysttic/tunnelbox#40): Link to adres tego PR-a (wejście link), a CHANGELOG.md przychodzi
+#   z gałęzi wersji (wejście ref). Wydania jeszcze nie ma, więc skrypt nie pyta o nie GitHuba;
+#   instrukcja publikacji we wpisie mówi, że post wychodzi po wydaniu;
+# - z workflow „Release” (job post-bmc) po publikacji każdego wydania, z Linkiem do wydania.
+#   Wpis z zamknięcia wersji znajduje po numerze wersji na początku nazwy i drugiego nie
+#   dodaje;
+# - ręcznie: Run workflow na main z numerem wersji robi wpis dla istniejącego wydania (np. po
+#   błędzie Notion), a „Tylko podgląd” wypisuje wpis i Termin w logu i podsumowaniu, bez
+#   zapisu. Z adresem PR-a (link) i gałęzią wersji (ref) robi wpis przed wydaniem, jak
+#   zamknięcie wersji.
 #
 # Treść wpisu i regułę Terminu opisuje .github/scripts/post-bmc.ps1 (i docs/RELEASING.md,
-# „The Buy Me a Coffee post”). Jeden wpis na wydanie: drugi bieg znajduje go po Link albo
-# tytule. Wydania wstępne i szkice nie dostają wpisu. Błąd Notion nie oznacza wydania jako
-# nieudanego: skrypt kończy się ostrzeżeniem i zdaniem w podsumowaniu, a continue-on-error
-# w kroku łapie resztę (job, który woła ten workflow w „Release”, nie może mieć
-# continue-on-error). Wzór: ten sam workflow w MystticRock i Chatt.
+# „The Buy Me a Coffee post”). Nazwa wpisu to tytuł posta, a wszystko, co skrypt pisze we
+# wpisie, jest po angielsku, jak w Chatt (Mysttic/Chatt#162). Jeden wpis na wersję: drugi
+# bieg znajduje go po Link albo numerze wersji na początku nazwy. Wydania wstępne i szkice
+# nie dostają wpisu. Błąd Notion nie oznacza wydania ani zamknięcia wersji jako nieudanego:
+# skrypt kończy się ostrzeżeniem i zdaniem w podsumowaniu, a continue-on-error w kroku łapie
+# resztę (job, który woła ten workflow, nie może mieć continue-on-error). Wzór: ten sam
+# workflow w MystticRock i Chatt.
 #
 # Linux, bo skrypt potrzebuje tylko pwsh i gh. Sekrety: NOTION_TOKEN (integracja Notion
 # z uprawnieniami Read content i Insert content, podłączona tylko do bazy „🎸 Zadania”)
@@ -23,9 +32,19 @@ on:
   workflow_call:
     inputs:
       version:
-        description: Numer wersji X.Y.Z; wydanie vX.Y.Z już jest na GitHubie
+        description: Numer wersji X.Y.Z; bez link wydanie vX.Y.Z już jest na GitHubie
         required: true
         type: string
+      link:
+        description: Adres PR-a z release/X.Y.Z do main do pola Link, gdy wpis powstaje przed wydaniem; bez niego Link to wydanie vX.Y.Z
+        required: false
+        type: string
+        default: ''
+      ref:
+        description: Gałąź, z której pochodzi CHANGELOG.md (przy zamknięciu wersji release/X.Y.Z); bez niej ta, na której biegnie workflow
+        required: false
+        type: string
+        default: ''
     secrets:
       NOTION_TOKEN:
         required: false
@@ -34,9 +53,19 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Numer wersji X.Y.Z (istniejące wydanie vX.Y.Z)
+        description: Numer wersji X.Y.Z (istniejące wydanie vX.Y.Z albo, z adresem PR-a, wersja przed wydaniem)
         required: true
         type: string
+      link:
+        description: Adres PR-a z release/X.Y.Z do main, gdy wpis ma powstać przed wydaniem; puste dla wydania
+        required: false
+        type: string
+        default: ''
+      ref:
+        description: Gałąź z CHANGELOG.md tej wersji (przed wydaniem release/X.Y.Z); puste to gałąź, na której biegnie workflow
+        required: false
+        type: string
+        default: ''
       preview:
         description: Tylko podgląd, bez zapisu w Notion
         required: false
@@ -59,8 +88,12 @@ jobs:
       group: post-bmc
       cancel-in-progress: false
     steps:
+      # Z ref gałąź wersji po wypchnięciu numeru: wynik scalenia PR-a z chwili jego otwarcia nie
+      # ma jeszcze sekcji tej wersji w CHANGELOG.md.
       - name: Pobierz kod
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Wpis w kalendarzu Notion
         continue-on-error: true
@@ -68,11 +101,13 @@ jobs:
         shell: pwsh
         env:
           VERSION: ${{ inputs.version }}
+          LINK: ${{ inputs.link }}
           PREVIEW: ${{ inputs.preview == true }}
           GH_TOKEN: ${{ github.token }}
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
           NOTION_CALENDAR_DATA_SOURCE_ID: ${{ secrets.NOTION_CALENDAR_DATA_SOURCE_ID }}
         run: |
-          $preview = @{}
-          if ($env:PREVIEW -eq 'true') { $preview.DryRun = $true }
-          ./.github/scripts/post-bmc.ps1 -Version $env:VERSION @preview
+          $options = @{}
+          if ($env:PREVIEW -eq 'true') { $options.DryRun = $true }
+          if ($env:LINK) { $options.PullRequestUrl = $env:LINK }
+          ./.github/scripts/post-bmc.ps1 -Version $env:VERSION @options
