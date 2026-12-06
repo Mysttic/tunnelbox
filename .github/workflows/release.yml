@@ -432,10 +432,10 @@ jobs:
   # tworzy GITHUB_TOKEN, a jego zdarzenia nie uruchamiają innych workflow; ten sam workflow
   # da się uruchomić ręcznie dla istniejącego wydania. Wpis powstaje zwykle już przy
   # zamknięciu wersji (zamkniecie-wersji.yml, Mysttic/tunnelbox#40), z linkiem do PR-a do
-  # main: ten job znajduje go po tytule i drugiego nie dodaje, a zakłada go, gdy zamknięcie
-  # go nie zrobiło (wersja zamknięta ręcznie, błąd Notion). Błąd Notion kończy się
-  # ostrzeżeniem, wydanie zostaje zielone, a report-failure na ten job nie czeka. Workflow
-  # dostaje tylko dwa sekrety Notion.
+  # main: ten job znajduje go po numerze wersji na początku nazwy i drugiego nie dodaje,
+  # a zakłada go, gdy zamknięcie go nie zrobiło (wersja zamknięta ręcznie, błąd Notion). Błąd
+  # Notion kończy się ostrzeżeniem, wydanie zostaje zielone, a report-failure na ten job nie
+  # czeka. Workflow dostaje tylko dwa sekrety Notion.
   post-bmc:
     name: Szkic posta BMC w Notion
     needs: [version, release]
