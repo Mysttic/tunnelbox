@@ -28,7 +28,7 @@ more thoroughly before it goes out.
   section and the draft of its Buy Me a Coffee post automatically. The draft is in English
   and named after the post.
 
-## [3.2.1]
+## [3.2.1] - 2026-12-09
 
 A fix release: connections whose gateway sends the sign-in code by e-mail or SMS can
 connect now, because the panel asks for the code once the gateway has sent it.
