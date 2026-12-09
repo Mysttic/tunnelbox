@@ -166,6 +166,11 @@ const STRINGS = {
       "saved and no Windows warning on every connection.<br>" +
       "Off: you get <strong>“Download .rdp file”</strong> instead — the file lands in Downloads " +
       "and you open it with a double click.",
+    "settings.fastRdpSetup":
+      "Installed with docker compose: to make “Connect over RDP” work on this computer, " +
+      "run this once in PowerShell (no administrator rights needed):",
+    "settings.fastRdpCopy": "📋 Copy",
+    "settings.fastRdpCopied": "✓ Copied",
     "settings.checkUpdates": "Check for updates",
     "settings.checkUpdatesHint":
       "On: once a day the panel asks the releases page whether a newer version exists and shows " +
@@ -253,8 +258,12 @@ const STRINGS = {
     "rdp.failedText":
       "Fast RDP connect is not set up on this computer. Run start.bat again, or download the connection file.",
     "rdp.failedTextRegistry":
-      "Fast RDP connect is not set up on this computer — the docker compose install does not register it. " +
-      "Download the connection file, or turn off ⚙ Settings → Fast RDP connect.",
+      "Fast RDP connect is not set up on this computer yet — the docker compose install cannot do it by itself. " +
+      "Copy the setup command, run it once in PowerShell (no administrator rights needed) and click again. " +
+      "Or download the connection file.",
+    "rdp.copySetup": "📋 Copy setup command",
+    "rdp.copiedTitle": "Setup command copied",
+    "rdp.copiedText": "Paste it into PowerShell, press Enter, then click “Connect over RDP” again.",
     "rdp.download": "⬇️ Download .rdp file",
     "rdp.settings": "⚙ Settings",
     "toast.close": "Close",
@@ -431,6 +440,11 @@ const STRINGS = {
       "zdalny — bez zapisywania pliku i bez ostrzeżenia Windows przy każdym połączeniu.<br>" +
       "Wyłączone: zamiast tego pokaże się <strong>„Pobierz plik .rdp”</strong> — " +
       "plik trafi do „Pobranych” i otworzysz go dwuklikiem.",
+    "settings.fastRdpSetup":
+      "Instalacja przez docker compose: żeby „Połącz przez RDP” działało na tym komputerze, " +
+      "uruchom raz w PowerShellu (bez uprawnień administratora):",
+    "settings.fastRdpCopy": "📋 Kopiuj",
+    "settings.fastRdpCopied": "✓ Skopiowano",
     "settings.checkUpdates": "Sprawdzaj aktualizacje",
     "settings.checkUpdatesHint":
       "Włączone: raz na dobę panel pyta stronę z wydaniami, czy jest nowsza wersja, " +
@@ -519,8 +533,12 @@ const STRINGS = {
       "Szybkie łączenie RDP nie jest skonfigurowane na tym komputerze. " +
       "Uruchom ponownie start.bat albo pobierz plik połączenia.",
     "rdp.failedTextRegistry":
-      "Szybkie łączenie RDP nie jest skonfigurowane na tym komputerze — instalacja przez docker compose go nie rejestruje. " +
-      "Pobierz plik połączenia albo wyłącz ⚙ Ustawienia → Szybkie łączenie RDP.",
+      "Szybkie łączenie RDP nie jest jeszcze skonfigurowane na tym komputerze — instalacja przez docker compose nie zrobi tego sama. " +
+      "Skopiuj polecenie konfiguracji, uruchom je raz w PowerShellu (bez uprawnień administratora) i kliknij ponownie. " +
+      "Albo pobierz plik połączenia.",
+    "rdp.copySetup": "📋 Kopiuj polecenie konfiguracji",
+    "rdp.copiedTitle": "Skopiowano polecenie konfiguracji",
+    "rdp.copiedText": "Wklej je do PowerShella, naciśnij Enter i kliknij ponownie „Połącz przez RDP”.",
     "rdp.download": "⬇️ Pobierz plik .rdp",
     "rdp.settings": "⚙ Ustawienia",
     "toast.close": "Zamknij",

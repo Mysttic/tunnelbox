@@ -254,6 +254,13 @@
         Off: you get <strong>“Download .rdp file”</strong> instead — the file lands in Downloads
         and you open it with a double click.
       </p>
+      <!-- instalacja z rejestru na Windows: protokołu tunnelbox-rdp:// nie rejestruje
+           żaden start.bat, więc panel podaje polecenie, które robi to raz -->
+      <div id="fast-rdp-setup" class="field-hint checkbox-hint fast-rdp-setup hidden">
+        <span data-i18n="settings.fastRdpSetup">Installed with docker compose: to make “Connect over RDP” work on this computer, run this once in PowerShell (no administrator rights needed):</span>
+        <code id="fast-rdp-cmd"></code>
+        <button type="button" id="fast-rdp-copy" class="btn btn-mini btn-ghost" data-i18n="settings.fastRdpCopy">📋 Copy</button>
+      </div>
       <label class="checkbox">
         <input id="set-check-updates" type="checkbox">
         <span data-i18n="settings.checkUpdates">Check for updates</span>

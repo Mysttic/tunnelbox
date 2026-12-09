@@ -46,6 +46,9 @@ COPY app /app
 COPY VERSION /app/VERSION
 COPY entrypoint.sh /entrypoint.sh
 COPY tools/diagnose.sh /diagnose.sh
+# szybkie łączenie RDP przy instalacji z rejestru: panel podaje skrypt konfiguracji
+# (GET /api/fast-rdp/setup.ps1) z helperem w środku
+COPY packaging/rdp-launcher.ps1 packaging/fast-rdp-setup.ps1 /app/packaging/
 RUN chmod +x /entrypoint.sh /diagnose.sh
 WORKDIR /app
 

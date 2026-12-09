@@ -11,6 +11,19 @@ section of the number in the `VERSION` file, `## [X.Y.Z]`, with no date until th
 released. CI checks the section on the way into `release/X.Y.Z`, and the release workflow
 pulls it into the GitHub release notes automatically.
 
+## [Unreleased]
+
+Fast RDP connect now works with the `docker compose` install on Windows too.
+
+### Added
+- **Fast RDP connect for the `docker compose` install.** Installed from the registry, Tunnelbox
+  has no `start.bat` to register "Connect over RDP" with Windows, so the click used to open
+  nothing. The panel now offers a one-line PowerShell command,
+  `irm http://127.0.0.1:25263/api/fast-rdp/setup.ps1 | iex`, run once without administrator
+  rights: in ⚙ Settings and in the hint shown when remote desktop does not open, with a copy
+  button. It sets up the same thing as `start.bat`, so switching to the ZIP package later
+  changes nothing.
+
 ## [3.3.0]
 
 A maintenance release: the panel works as before, and every version is now checked far

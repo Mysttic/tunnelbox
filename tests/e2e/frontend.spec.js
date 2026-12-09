@@ -206,6 +206,65 @@ test("instalacja z rejestru: podpowiedź RDP nie odsyła do start.bat, którego 
   expect(await tekst(page, "rdp.failedTextRegistry")).not.toContain("start.bat");
 });
 
+test("instalacja z rejestru: podpowiedź RDP kopiuje polecenie konfiguracji z adresem panelu", async ({ page }) => {
+  await toMain(page);
+  await page.evaluate((p) => {
+    state = {
+      profiles: [p],
+      connections: { a1: { state: "connected", detail: "",
+        forwards: [{ local_port: 13391, alive: true }], log: [] } },
+      port_range: [13391, 13449],
+      settings: { fast_rdp: true },
+      install: "registry",
+    };
+    render();
+    window.__copied = null;
+    navigator.clipboard.writeText = async (text) => { window.__copied = text; };
+  }, SAMPLE);
+  await page.bringToFront();
+  await page.evaluate((p) => scheduleRdpFallbackHint(p.forwards[0], p.name, 10), SAMPLE);
+
+  const toast = page.locator("#toast");
+  await toast.locator("button", { hasText: await tekst(page, "rdp.copySetup") }).click();
+  // PowerShell, nie przeglądarka: 127.0.0.1 zamiast *.localhost, port ten sam co panelu
+  expect(await page.evaluate(() => window.__copied))
+    .toBe("irm http://127.0.0.1:8099/api/fast-rdp/setup.ps1 | iex");
+  await expect(toast).toContainText(await tekst(page, "rdp.copiedTitle"));
+
+  // paczka ZIP ma start.bat — tam polecenia nie ma
+  await page.evaluate(() => { state.install = "package"; hideToast(); });
+  await page.evaluate((p) => scheduleRdpFallbackHint(p.forwards[0], p.name, 10), SAMPLE);
+  await expect(toast).toContainText(await tekst(page, "rdp.failedText"));
+  await expect(toast.locator("button", { hasText: await tekst(page, "rdp.copySetup") })).toHaveCount(0);
+});
+
+test("ustawienia pokazują polecenie konfiguracji RDP tylko instalacji z rejestru na Windows", async ({ page }) => {
+  await toMain(page);
+  await page.evaluate(() => {
+    window.__copied = null;
+    navigator.clipboard.writeText = async (text) => { window.__copied = text; };
+  });
+  const naWindows = (tak) => page.evaluate((w) => {
+    Object.defineProperty(navigator, "userAgentData", { value: { platform: w ? "Windows" : "Linux" }, configurable: true });
+  }, tak);
+
+  for (const [install, windows, widoczne] of [
+    ["registry", true, true], ["registry", false, false], ["package", true, false], ["source", true, false],
+  ]) {
+    await naWindows(windows);
+    await page.evaluate((i) => { state.settings = { fast_rdp: true, check_updates: true, lang: "en" }; state.install = i; }, install);
+    await page.click("#settings-btn");
+    await expect(page.locator("#fast-rdp-setup")).toBeVisible({ visible: widoczne });
+    if (widoczne) {
+      await expect(page.locator("#fast-rdp-cmd")).toHaveText("irm http://127.0.0.1:8099/api/fast-rdp/setup.ps1 | iex");
+      await page.click("#fast-rdp-copy");
+      expect(await page.evaluate(() => window.__copied)).toBe("irm http://127.0.0.1:8099/api/fast-rdp/setup.ps1 | iex");
+      await expect(page.locator("#fast-rdp-copy")).toHaveText(await tekst(page, "settings.fastRdpCopied"));
+    }
+    await page.click("#settings-cancel");
+  }
+});
+
 test("podpowiedź nie pojawia się, gdy pulpit zdalny przejął fokus", async ({ page }) => {
   await toMain(page);
   // symulacja: mstsc wystartował i zabrał fokus przeglądarce

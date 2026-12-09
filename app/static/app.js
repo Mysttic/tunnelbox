@@ -374,6 +374,24 @@ function rdpProtocolUrl(fwd, profileName) {
   return `tunnelbox-rdp://connect?${q.toString()}`;
 }
 
+// Instalacja z rejestru nie ma start.bat, który zarejestrowałby tunnelbox-rdp://,
+// a kontener nie sięga do rejestru Windows. Panel podaje więc skrypt, który robi to
+// samo co start.ps1 (GET /api/fast-rdp/setup.ps1), i to polecenie do uruchomienia raz.
+// Adres 127.0.0.1, a nie tunnelbox.localhost: PowerShell, w przeciwieństwie do
+// przeglądarki, nie musi rozwiązywać nazw *.localhost.
+function fastRdpSetupCommand() {
+  const port = location.port ? `:${location.port}` : "";
+  return `irm http://127.0.0.1${port}/api/fast-rdp/setup.ps1 | iex`;
+}
+
+function copyFastRdpSetup() {
+  navigator.clipboard.writeText(fastRdpSetupCommand());
+  showToast(t("rdp.copiedTitle"), t("rdp.copiedText"));
+}
+
+const isRegistryInstall = () =>
+  ((state && state.install) || (updateInfo && updateInfo.install)) === "registry";
+
 function showToast(title, text, actions = []) {
   const box = $("toast");
   box.innerHTML = "";
@@ -408,16 +426,13 @@ function scheduleRdpFallbackHint(fwd, profileName, delay = 1800) {
     if (!document.hasFocus()) return;   // coś przejęło fokus — pulpit zdalny wystartował
     // instalacja z rejestru nie ma start.bat, który zarejestrowałby protokół; sposób
     // instalacji bierzemy ze stanu (wczytany zawsze), a /api/update jest zapasem
-    const install = (state && state.install) || (updateInfo && updateInfo.install);
-    const registry = install === "registry";
-    showToast(
-      t("rdp.failedTitle"),
-      t(registry ? "rdp.failedTextRegistry" : "rdp.failedText"),
-      [
-        { label: t("rdp.download"), primary: true, fn: () => downloadRdp(fwd, profileName) },
-        { label: t("rdp.settings"), fn: () => $("settings-btn").click() },
-      ],
-    );
+    const registry = isRegistryInstall();
+    const actions = [
+      { label: t("rdp.download"), primary: !registry, fn: () => downloadRdp(fwd, profileName) },
+      { label: t("rdp.settings"), fn: () => $("settings-btn").click() },
+    ];
+    if (registry) actions.unshift({ label: t("rdp.copySetup"), primary: true, fn: copyFastRdpSetup });
+    showToast(t("rdp.failedTitle"), t(registry ? "rdp.failedTextRegistry" : "rdp.failedText"), actions);
   }, delay);
 }
 
@@ -1104,12 +1119,20 @@ document.addEventListener("DOMContentLoaded", () => {
   $("settings-btn").onclick = () => {
     $("set-lang").value = settingValue("lang");
     $("set-fast-rdp").checked = settingEnabled("fast_rdp");
+    $("fast-rdp-setup").classList.toggle("hidden", !(isRegistryInstall() && isWindows()));
+    $("fast-rdp-cmd").textContent = fastRdpSetupCommand();
     $("set-check-updates").checked = settingEnabled("check_updates");
     $("settings-update-info").textContent = "";
     $("settings-error").classList.add("hidden");
     $("settings-dialog").showModal();
   };
   $("settings-cancel").onclick = () => $("settings-dialog").close();
+  // w oknie ustawień (top layer) podpowiedź by się schowała — potwierdza sam przycisk
+  $("fast-rdp-copy").onclick = () => {
+    navigator.clipboard.writeText(fastRdpSetupCommand());
+    $("fast-rdp-copy").textContent = t("settings.fastRdpCopied");
+    setTimeout(() => { $("fast-rdp-copy").textContent = t("settings.fastRdpCopy"); }, 2000);
+  };
   $("settings-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     try {
