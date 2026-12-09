@@ -1089,7 +1089,7 @@ def test_ci_sprawdza_skrypty_powershell_i_sh():
     assert re.search(r"^    runs-on: windows-latest$", windows, re.M)
     assert re.search(r"^    defaults:\n      run:\n        shell: powershell$", windows, re.M)
     for polecenie in (r".\.github\scripts\analiza-ps1.ps1", r".\packaging\update-launcher-test.ps1",
-                      r".\.github\scripts\post-bmc-test.ps1"):
+                      r".\.github\scripts\post-bmc-test.ps1", r".\packaging\fast-rdp-setup-test.ps1"):
         assert re.search(rf"^          {re.escape(polecenie)}$", windows, re.M), polecenie
     analiza = tekst(".github/scripts/analiza-ps1.ps1")
     assert "git -C $root ls-files '*.ps1'" in analiza
