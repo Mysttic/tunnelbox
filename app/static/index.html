@@ -192,7 +192,11 @@
         <div id="token-modes" class="token-modes hidden">
           <label class="radio">
             <input type="radio" name="token-mode" value="code" checked>
-            <span data-i18n="editor.tokenCode">I type a one-time code (from SMS or an app)</span>
+            <span data-i18n="editor.tokenCode">I type a one-time code (from an app or a hardware token)</span>
+          </label>
+          <label class="radio" id="token-email-wrap">
+            <input type="radio" name="token-mode" value="email">
+            <span data-i18n="editor.tokenEmail">The gateway sends me a code by e-mail or SMS once I connect</span>
           </label>
           <label class="radio" id="token-push-wrap">
             <input type="radio" name="token-mode" value="push">
@@ -228,7 +232,7 @@
       <p id="otp-error" class="error hidden"></p>
       <div class="dialog-actions">
         <button type="button" class="btn btn-ghost" id="otp-cancel" data-i18n="editor.cancel">Cancel</button>
-        <button type="submit" class="btn btn-primary" data-i18n="otp.connect">Connect</button>
+        <button type="submit" class="btn btn-primary" id="otp-submit" data-i18n="otp.connect">Connect</button>
       </div>
     </form>
   </dialog>
