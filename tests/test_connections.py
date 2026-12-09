@@ -5,6 +5,7 @@ configu). Druga przechodzi cały cykl życia tunelu SSL-VPN i IPsec z podstawion
 procesami, bez Dockera i bez uprawnień roota.
 """
 
+import io
 import itertools
 import os
 import pathlib
@@ -26,6 +27,8 @@ from conftest import sample_profile  # noqa: E402
 from connections import (  # noqa: E402
     LOCAL_PORT_MAX,
     LOCAL_PORT_MIN,
+    OTP_PROMPT_RE,
+    Connection,
     ConnectionError_,
     ConnectionManager,
     local_host,
@@ -57,6 +60,7 @@ def test_token_mode_explicit():
     assert token_mode({"token_mode": "none"}) == "none"
     assert token_mode({"token_mode": "code"}) == "code"
     assert token_mode({"token_mode": "push"}) == "push"
+    assert token_mode({"token_mode": "email"}) == "email"
 
 
 def test_token_mode_legacy():
@@ -84,6 +88,15 @@ def test_config_push_has_no_ftm_disable(tmp_path):
     cfg = _write(tmp_path, {"host": "h", "username": "u", "password": "p",
                             "token_mode": "push"}, otp=None)
     assert "no-ftm-push" not in cfg
+    assert "otp" not in cfg
+
+
+def test_config_email_bez_kodu_i_bez_push(tmp_path):
+    # #52: kod przyjdzie dopiero po wysłaniu hasła — openfortivpn ma o niego zapytać,
+    # a nie wysłać kod podany z góry ani czekać na push
+    cfg = _write(tmp_path, {"host": "h", "username": "u", "password": "p",
+                            "token_mode": "email"}, otp="123456")
+    assert "no-ftm-push = 1" in cfg
     assert "otp" not in cfg
 
 
@@ -240,6 +253,7 @@ class Strumien:
 
     def __init__(self):
         self._kolejka = queue.Queue()
+        self._reszta = ""
 
     def wpisz(self, *linie):
         for linia in linie:
@@ -258,6 +272,18 @@ class Strumien:
             raise StopIteration
         return linia
 
+    def read(self, n=-1):
+        """Po znaku, jak strumień tekstowy z Popen — menedżer czyta wyjście klienta
+        po jednym znaku, żeby zobaczyć pytanie o kod bez końca linii (#52)."""
+        assert n == 1
+        if not self._reszta:
+            try:
+                self._reszta = next(self)
+            except StopIteration:
+                return ""
+        znak, self._reszta = self._reszta[0], self._reszta[1:]
+        return znak
+
 
 class AtrapaProcesu:
     """Udaje subprocess.Popen: pid, potoki wyjścia, poll/wait i reakcja na sygnały."""
@@ -269,6 +295,7 @@ class AtrapaProcesu:
         self.pid = next(_PID_ATRAP)
         self.stdout = Strumien()
         self.stderr = Strumien()
+        self.stdin = io.StringIO() if kwargs.get("stdin") == subprocess.PIPE else None
         self.returncode = None
         self.sygnaly = []               # odebrane sygnały, w kolejności
         self.ignoruje_sigterm = False   # jak proces, który nie reaguje na prośbę o koniec
@@ -1019,3 +1046,125 @@ def test_ipsec_rozlaczenie_przed_startem_demona(system, sterowanie, mgr, monkeyp
     czekaj_na_stan(mgr, "p1", "disconnected")
     assert not system.uruchomione("charon-systemd")
     assert not os.path.exists(ipsec.config_dir("vpn1"))
+
+
+# --- kod wysyłany przez bramę w trakcie logowania (#52) ---
+
+def _potok():
+    """Prawdziwy potok tekstowy, jak stdout procesu z Popen(text=True)."""
+    r, w = os.pipe()
+    return (os.fdopen(r, "r", errors="replace"),
+            os.fdopen(w, "w", buffering=1))
+
+
+def test_pytanie_o_kod_bez_konca_linii_dociera_od_razu():
+    from connections import _client_lines
+    czytaj, pisz = _potok()
+    linie = _client_lines(czytaj)
+    pisz.write("INFO:   Connected to gateway.\nTwo-factor authentication token: ")
+    pisz.flush()
+    # openfortivpn czeka teraz na kod — pytanie musi przyjść bez znaku nowej linii
+    assert next(linie) == "INFO:   Connected to gateway."
+    assert next(linie) == "Two-factor authentication token: "
+    pisz.write("\nINFO:   Tunnel is up and running.\n")
+    pisz.close()
+    assert [x for x in linie if x.strip()] == ["INFO:   Tunnel is up and running."]
+
+
+@pytest.mark.parametrize("linia, pytanie", [
+    ("Two-factor authentication token: ", True),
+    ("Please enter one-time password: ", True),
+    ("ERROR:  Please check the password: ", False),
+    ("INFO:   Two-factor authentication token: ", False),
+    ("Two-factor authentication token:", False),
+])
+def test_rozpoznanie_pytania_o_kod(linia, pytanie):
+    assert bool(OTP_PROMPT_RE.match(linia)) is pytanie
+
+
+class _Proces:
+    """Atrapa openfortivpn: stdout to prawdziwy potok, stdin zapamiętuje kod."""
+
+    def __init__(self):
+        self.stdout, self.pisz = _potok()
+        self.stdin = io.StringIO()
+        self.stdin.close = lambda: None   # zawartość ma przetrwać koniec połączenia
+        self.returncode = None
+
+    def poll(self):
+        return self.returncode
+
+    def wait(self, timeout=None):
+        self.returncode = 0
+        return 0
+
+    def terminate(self):
+        self.pisz.close()
+        self.returncode = -15
+
+
+def _czekaj(warunek):
+    koniec = time.monotonic() + 5
+    while not warunek():
+        assert time.monotonic() < koniec, "nie doczekano się"
+        time.sleep(0.01)
+
+
+def test_ssl_czeka_na_kod_z_emaila_i_przekazuje_go_klientowi(monkeypatch):
+    import connections
+    proc = _Proces()
+    mgr = ConnectionManager()
+    uruchomienia = []
+    monkeypatch.setattr(connections.subprocess, "Popen",
+                        lambda *a, **k: (uruchomienia.append(k), proc)[1])
+    conn = Connection("p1", 1)
+    mgr._connections["p1"] = conn
+    profile = {"id": "p1", "host": "h", "username": "u", "password": "p",
+               "token_mode": "email"}
+    wynik = []
+    watek = threading.Thread(target=lambda: wynik.append(mgr._run_ssl(conn, profile, None)))
+    watek.start()
+
+    proc.pisz.write("INFO:   Connected to gateway.\nTwo-factor authentication token: ")
+    proc.pisz.flush()
+    _czekaj(lambda: conn.state == "need_otp")
+    assert uruchomienia[0]["stdin"] == connections.subprocess.PIPE  # kod idzie na stdin
+    assert mgr.is_active("p1")
+    assert mgr.status()["p1"]["state"] == "need_otp"
+
+    mgr.send_otp("p1", "654321")
+    assert proc.stdin.getvalue() == "654321\n"
+    assert conn.state == "connecting"
+    with pytest.raises(ConnectionError_):
+        mgr.send_otp("p1", "654321")  # drugi raz nikt już nie pyta
+
+    # po kodzie błędy logowania rozpoznajemy jak zwykle
+    proc.pisz.write("\nERROR:  Could not authenticate to gateway.\n")
+    proc.pisz.close()
+    watek.join(5)
+    assert wynik == [False]
+    assert conn.detail == t("conn.authRejected")
+
+
+def test_kod_tylko_gdy_polaczenie_na_niego_czeka():
+    mgr = ConnectionManager()
+    with pytest.raises(ConnectionError_):
+        mgr.send_otp("brak", "123456")
+    conn = Connection("p1", 1)
+    conn.state = "connecting"
+    mgr._connections["p1"] = conn
+    with pytest.raises(ConnectionError_):
+        mgr.send_otp("p1", "123456")
+
+
+def test_rozlaczenie_w_trakcie_czekania_na_kod(monkeypatch):
+    import connections
+    monkeypatch.setattr(connections, "KILL_GRACE_SECONDS", 0)
+    mgr = ConnectionManager()
+    conn = Connection("p1", 1)
+    conn.state = "need_otp"
+    conn.vpn_proc = proc = _Proces()
+    mgr._connections["p1"] = conn
+    mgr.disconnect("p1")
+    assert conn.state == "disconnecting"
+    assert proc.pisz.closed  # klient dostał SIGTERM
