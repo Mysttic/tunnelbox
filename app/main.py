@@ -20,6 +20,8 @@ import updates
 from connections import (
     LOCAL_PORT_MAX,
     LOCAL_PORT_MIN,
+    OTP_MAX_LEN,
+    TOKEN_MODES,
     ConnectionError_,
     ConnectionManager,
     token_mode,
@@ -141,6 +143,7 @@ class ProfileModel(BaseModel):
     # realm/ścieżka z adresu bramy FortiGate (część po ukośniku, np. "myrealm")
     realm: str = ""
     # tryb tokena: "none" | "code" (kod jednorazowy) | "push" (zatwierdzenie w aplikacji)
+    # | "email" (kod przychodzi e-mailem lub SMS-em po rozpoczęciu logowania)
     token_mode: str = "none"
     requires_token: bool = False  # zgodność wstecz — wyliczane z token_mode
     trusted_certs: list[str] = []
@@ -166,7 +169,7 @@ class ProfileModel(BaseModel):
     @field_validator("token_mode")
     @classmethod
     def _token_mode_ok(cls, v):
-        if v not in ("none", "code", "push"):
+        if v not in TOKEN_MODES:
             raise ValueError(i18n.t("val.tokenMode"))
         return v
 
@@ -215,6 +218,10 @@ class ProfileModel(BaseModel):
                 raise ValueError(i18n.t("val.pskRequired"))
             if self.token_mode == "push":
                 raise ValueError(i18n.t("val.ipsecNoPush"))
+            if self.token_mode == "email":
+                # XAuth dokleja kod do hasła już w konfiguracji tunelu, więc kod musi
+                # być znany przed połączeniem
+                raise ValueError(i18n.t("val.ipsecNoEmail"))
             if not ipsec.uses_user_auth(self.ipsec_auth):
                 # tryby na sam klucz PSK nie pytają o użytkownika — login i hasło
                 # są wtedy zbędne, ale token bez pola hasła nie ma dokąd trafić
@@ -251,6 +258,20 @@ class ProfileModel(BaseModel):
 
 class ConnectBody(BaseModel):
     otp: str | None = None
+
+
+class OtpBody(BaseModel):
+    """Kod, o który brama zapytała w trakcie logowania (tryb "email")."""
+
+    otp: str = Field(min_length=1, max_length=OTP_MAX_LEN)
+
+    @field_validator("otp")
+    @classmethod
+    def _otp_ok(cls, v):
+        v = _no_control(v.strip())
+        if not v:
+            raise ValueError(i18n.t("val.otpEmpty"))
+        return v
 
 
 # --- autoryzacja ---
@@ -513,6 +534,17 @@ def connect(profile_id: str, body: ConnectBody,
     except ConnectionError_ as e:
         # kod pozwala panelowi odróżnić nieszkodliwy dwuklik od prawdziwej awarii
         raise HTTPException(409, {"code": e.code, "message": str(e)} if e.code else str(e))
+    return {"ok": True}
+
+
+@app.post("/api/profiles/{profile_id}/otp")
+def send_otp(profile_id: str, body: OtpBody, x_auth: str | None = Header(default=None)):
+    _require_auth(x_auth)
+    _get_profile_or_404(profile_id)
+    try:
+        manager.send_otp(profile_id, body.otp)
+    except ConnectionError_ as e:
+        raise HTTPException(409, {"code": e.code, "message": str(e)})
     return {"ok": True}
 
 

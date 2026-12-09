@@ -6,6 +6,9 @@ let pollTimer = null;
 let editingId = null;      // id profilu w edytorze (null = nowy)
 let editorReadOnly = false; // podgląd aktywnego połączenia — bez edycji/zapisu
 const inflight = new Set(); // profile z trwającym connect/trust (blokada dwukliku)
+// profile, dla których okno kodu otworzyło się już samo — po „Anuluj” nie wraca
+// przy każdym odświeżeniu, tylko z przycisku na karcie (#52)
+const otpAsked = new Set();
 
 const $ = (id) => document.getElementById(id);
 
@@ -17,6 +20,7 @@ const STATUS = {
   connected:     { cls: "st-on" },
   disconnecting: { cls: "st-wait" },
   need_trust:    { cls: "st-warn" },
+  need_otp:      { cls: "st-warn" },
   error:         { cls: "st-err" },
 };
 
@@ -187,6 +191,7 @@ async function refresh() {
     state = await api("/state");
     syncLang();
     render();
+    askForSentCodes();
   } catch (e) {
     /* 401 obsłużone w api() */
   }
@@ -233,7 +238,7 @@ function renderCard(profile, logSt) {
   const conn = state.connections[profile.id] || { state: "disconnected" };
   const stateName = STATUS[conn.state] ? conn.state : "disconnected";
   const st = STATUS[stateName];
-  const active = ["connecting", "connected", "disconnecting"].includes(conn.state);
+  const active = ["connecting", "need_otp", "connected", "disconnecting"].includes(conn.state);
   const connected = conn.state === "connected";
   const aliveByPort = {};
   for (const f of conn.forwards || []) aliveByPort[f.local_port] = f.alive;
@@ -254,6 +259,9 @@ function renderCard(profile, logSt) {
 
   if (conn.detail && ["error", "need_trust"].includes(conn.state)) {
     card.appendChild(el("p", "error", conn.detail));
+  }
+  if (conn.detail && conn.state === "need_otp") {
+    card.appendChild(el("p", "muted", conn.detail));
   }
 
   // przekierowania
@@ -295,6 +303,11 @@ function renderCard(profile, logSt) {
     retry.onclick = () => connectProfile(profile);
     actions.appendChild(retry);
   } else if (active) {
+    if (conn.state === "need_otp") {
+      const code = el("button", "btn btn-warn", t("card.enterCode"));
+      code.onclick = () => openOtpDialog(profile, "send");
+      actions.appendChild(code);
+    }
     const btn = el("button", "btn btn-danger", t("card.disconnect"));
     btn.disabled = conn.state === "disconnecting";
     btn.onclick = () => api(`/profiles/${profile.id}/disconnect`, "POST", {}).then(refresh);
@@ -608,25 +621,59 @@ function closeMenu() {
 // --- łączenie ---
 
 function profileTokenMode(p) {
-  if (["none", "code", "push"].includes(p.token_mode)) return p.token_mode;
+  if (["none", "code", "push", "email"].includes(p.token_mode)) return p.token_mode;
   return p.requires_token ? "code" : "none";
+}
+
+// Okno kodu w dwóch rolach: "connect" — kod znany z góry, idzie razem z prośbą
+// o połączenie; "send" — brama wysłała kod w trakcie logowania (e-mail, SMS) i
+// połączenie na niego czeka (stan need_otp, #52).
+function openOtpDialog(profile, mode) {
+  $("otp-hint").textContent =
+    t(mode === "send" ? "otp.hintSent" : "otp.hint", { name: profile.name });
+  $("otp-submit").textContent = t(mode === "send" ? "otp.send" : "otp.connect");
+  $("otp-error").classList.add("hidden");
+  $("otp-input").value = "";
+  const dialog = $("otp-dialog");
+  dialog.dataset.pid = profile.id;
+  dialog.dataset.mode = mode;
+  if (!dialog.open) dialog.showModal();
+  $("otp-input").focus();
+}
+
+// Po odświeżeniu: połączenie, które właśnie zaczęło czekać na kod, sam otwiera okno.
+function askForSentCodes() {
+  for (const profile of state.profiles) {
+    const conn = state.connections[profile.id];
+    if (!conn || conn.state !== "need_otp") {
+      otpAsked.delete(profile.id);
+      continue;
+    }
+    if (otpAsked.has(profile.id) || $("otp-dialog").open) continue;
+    otpAsked.add(profile.id);
+    openOtpDialog(profile, "send");
+  }
 }
 
 function connectProfile(profile) {
   if (inflight.has(profile.id)) return;
   const mode = profileTokenMode(profile);
   if (mode === "code") {
-    $("otp-hint").textContent =
-      t("otp.hint", { name: profile.name });
-    $("otp-error").classList.add("hidden");
-    $("otp-input").value = "";
-    const dialog = $("otp-dialog");
-    dialog.dataset.pid = profile.id;
-    dialog.showModal();
-    $("otp-input").focus();
+    openOtpDialog(profile, "connect");
   } else {
-    // push: openfortivpn wyśle powiadomienie do aplikacji — zatwierdź na telefonie
+    // push: openfortivpn wyśle powiadomienie do aplikacji — zatwierdź na telefonie;
+    // email: kod przyjdzie po rozpoczęciu logowania, panel zapyta o niego wtedy
     doConnect(profile.id, null);
+  }
+}
+
+async function sendOtp(profileId, otp) {
+  try {
+    await api(`/profiles/${profileId}/otp`, "POST", { otp });
+  } catch (e) {
+    alert(e.message);
+  } finally {
+    await refresh();
   }
 }
 
@@ -783,10 +830,12 @@ function updateVpnTypeUi() {
   $("token-block").classList.toggle("hidden", !needsCreds);
   $("f-username").required = needsCreds;
   $("f-password").required = needsCreds;
-  // IPsec nie zna zatwierdzania na telefonie — zostaje kod jednorazowy albo brak tokena
+  // IPsec nie zna zatwierdzania na telefonie ani kodu wysyłanego w trakcie logowania
+  // (XAuth potrzebuje kodu już w konfiguracji) — zostaje kod jednorazowy albo brak tokena
   $("token-push-wrap").classList.toggle("hidden", ipsec);
+  $("token-email-wrap").classList.toggle("hidden", ipsec);
   const radios = [...document.getElementsByName("token-mode")];
-  if (ipsec && radios.find((r) => r.value === "push")?.checked) {
+  if (ipsec && radios.find((r) => ["push", "email"].includes(r.value) && r.checked)) {
     radios.find((r) => r.value === "code").checked = true;
   }
 }
@@ -817,7 +866,7 @@ function openEditor(profile, readOnly = false) {
   $("f-token").checked = mode !== "none";
   $("token-modes").classList.toggle("hidden", mode === "none");
   for (const r of document.getElementsByName("token-mode")) {
-    r.checked = r.value === (mode === "push" ? "push" : "code");
+    r.checked = r.value === (["push", "email"].includes(mode) ? mode : "code");
   }
 
   $("editor").dataset.certs = JSON.stringify(profile?.trusted_certs || []);
@@ -1187,7 +1236,8 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     const dialog = $("otp-dialog");
     dialog.close();
-    doConnect(dialog.dataset.pid, otp);
+    if (dialog.dataset.mode === "send") sendOtp(dialog.dataset.pid, otp);
+    else doConnect(dialog.dataset.pid, otp);
   });
   $("otp-cancel").onclick = () => $("otp-dialog").close();
 

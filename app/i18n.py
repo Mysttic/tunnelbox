@@ -24,6 +24,11 @@ MESSAGES = {
             "IPsec cannot approve sign-ins on a phone (push) — pick the one-time code "
             "or turn the token off"
         ),
+        "val.ipsecNoEmail": (
+            "IPsec needs the code before it connects, so it cannot wait for a code sent "
+            "by e-mail or SMS — pick the one-time code or turn the token off"
+        ),
+        "val.otpEmpty": "enter the code",
         "val.ipsecNoUser": (
             "the chosen IPsec mode does not authenticate a user, so it cannot use a token"
         ),
@@ -75,6 +80,10 @@ MESSAGES = {
         "conn.aborted": "Connection aborted.",
         "conn.ipsecDropped": "The IPsec tunnel was dropped.",
         "conn.notActive": "The connection is not active.",
+        "conn.otpWanted": (
+            "The gateway sent you a code (by e-mail or SMS) — enter it to finish connecting."
+        ),
+        "conn.noOtpWanted": "This connection is not waiting for a code.",
         "conn.portInUse": "Local port {port} is already used by this connection.",
         "conn.forwardFailed": (
             "forwarding on port {port} did not start (exit code {code}) — check the remote "
@@ -134,6 +143,11 @@ MESSAGES = {
             "IPsec nie obsługuje zatwierdzania na telefonie (push) — wybierz "
             "kod jednorazowy albo wyłącz token"
         ),
+        "val.ipsecNoEmail": (
+            "IPsec potrzebuje kodu przed połączeniem, więc nie poczeka na kod z e-maila "
+            "ani SMS-a — wybierz kod jednorazowy albo wyłącz token"
+        ),
+        "val.otpEmpty": "wpisz kod",
         "val.ipsecNoUser": (
             "wybrany tryb IPsec nie uwierzytelnia użytkownika, więc nie może korzystać z tokena"
         ),
@@ -183,6 +197,10 @@ MESSAGES = {
         "conn.aborted": "Połączenie przerwane.",
         "conn.ipsecDropped": "Tunel IPsec został zerwany.",
         "conn.notActive": "Połączenie nie jest aktywne.",
+        "conn.otpWanted": (
+            "Brama wysłała Ci kod (e-mailem lub SMS-em) — wpisz go, żeby dokończyć łączenie."
+        ),
+        "conn.noOtpWanted": "To połączenie nie czeka na kod.",
         "conn.portInUse": "Port lokalny {port} jest już używany w tym połączeniu.",
         "conn.forwardFailed": (
             "przekierowanie na port {port} nie wystartowało (kod {code}) — sprawdź IP "
