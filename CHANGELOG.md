@@ -7,6 +7,22 @@ Every notable change to **Tunnelbox** (formerly FortiVPN 2). The format follows
 When releasing a new version, **add a section here** for the number in the `VERSION`
 file — the release workflow pulls it into the GitHub release notes automatically.
 
+## [3.2.1]
+
+A fix release: connections whose gateway sends the sign-in code by e-mail or SMS can
+connect now, because the panel asks for the code once the gateway has sent it.
+
+### Fixed
+- **Sign-in codes sent by e-mail or SMS.** Some gateways send the code only after they
+  have checked the password, but the panel asked for it before connecting, so there was
+  no code to type yet (#52). The token settings have a new choice, "The gateway sends me
+  a code by e-mail or SMS once I connect": the panel starts connecting at once, the card
+  shows "Waiting for the code", and a dialog asks for the code from the message. The
+  panel also asks this way when a gateway wants a code the profile did not expect,
+  instead of failing. With IPsec the choice is hidden, since XAuth needs the code before
+  the tunnel starts. The one-time code choice now says it is for codes from an app or a
+  hardware token.
+
 ## [3.2.0] - 2026-11-26
 
 A maintenance release: the Docker Hub image moves to the project's own account and the
