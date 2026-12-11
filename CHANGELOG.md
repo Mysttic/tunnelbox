@@ -11,6 +11,16 @@ section of the number in the `VERSION` file, `## [X.Y.Z]`, with no date until th
 released. CI checks the section on the way into `release/X.Y.Z`, and the release workflow
 pulls it into the GitHub release notes automatically.
 
+## [Unreleased]
+
+The project page has its own address now.
+
+### Changed
+- **The project page is at programistticsolutions.com/tunnelbox/.** The update bar in the
+  panel, the Windows update helper, the Buy Me a Coffee post, the README, the install guide
+  and the manual link there. The old address, mysttic.github.io/Mysttic/tunnelbox/, still
+  redirects to it.
+
 ## [3.3.0]
 
 A maintenance release: the panel works as before, and every version is now checked far
@@ -76,7 +86,7 @@ look in the old place, so this version waits for them there and moves them over.
 
 ### Changed
 - **FortiVPN 2 is now Tunnelbox.** The program has a new name and a new
-  [project page](https://mysttic.github.io/Mysttic/tunnelbox/), and its code is released
+  [project page](https://programistticsolutions.com/tunnelbox/), and its code is released
   under the [MIT License](LICENSE). It still connects to Forti SSL-VPN and IPsec gateways
   exactly as before. Tunnelbox is an independent project, not affiliated with or endorsed
   by Fortinet.

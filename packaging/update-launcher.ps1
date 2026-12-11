@@ -35,7 +35,7 @@ $TagPrefix = 'v'
 # Prefiks pobierania celowo nie jest parametrem: z każdego API, także podstawionego, plik
 # przyjdzie tylko ze strony wydań tego repozytorium.
 $DownloadPrefix = 'https://github.com/Mysttic/tunnelbox/releases/download/'
-$PageUrl = 'https://mysttic.github.io/Mysttic/tunnelbox/'
+$PageUrl = 'https://programistticsolutions.com/tunnelbox/'
 $PanelApi = 'http://127.0.0.1:25263/api/vault'
 
 $AppHome = Join-Path $env:LOCALAPPDATA 'Tunnelbox'

@@ -56,7 +56,7 @@ Nie musisz instalować niczego więcej — żadnego Pythona, OpenSSL czy konsoli
 ## 2. Instalacja i uruchomienie
 
 1. Pobierz najnowszą paczkę, **`tunnelbox-X.Y.Z.zip`**, ze
-   [strony programu](https://mysttic.github.io/Mysttic/tunnelbox/) i rozpakuj ją
+   [strony programu](https://programistticsolutions.com/tunnelbox/) i rozpakuj ją
    w dowolnym folderze.
 2. Upewnij się, że **Docker Desktop jest uruchomiony**.
 3. W folderze programu kliknij dwukrotnie **`start.bat`** (Windows).

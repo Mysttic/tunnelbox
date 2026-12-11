@@ -80,7 +80,7 @@ docker compose up -d
 ### 2. Paczka ZIP offline
 
 Pobierz `tunnelbox-X.Y.Z.zip` ze
-[strony projektu](https://mysttic.github.io/Mysttic/tunnelbox/) (paczka jest dołączona do
+[strony projektu](https://programistticsolutions.com/tunnelbox/) (paczka jest dołączona do
 każdego [wydania](https://github.com/Mysttic/tunnelbox/releases/latest) tego repozytorium)
 i rozpakuj w dowolnym folderze. Paczka zawiera gotowy obraz (`tunnelbox-image-X.Y.Z.tar.gz`): skrypt
 startowy wczytuje go lokalnie (`docker load`), więc nic nie budujesz ani nie pobierasz
