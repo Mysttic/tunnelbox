@@ -37,7 +37,7 @@ for what it needs.
 
 Users install Tunnelbox in one of two ways:
 
-- **the ZIP package** from the [project page](https://mysttic.github.io/Mysttic/tunnelbox/),
+- **the ZIP package** from the [project page](https://programistticsolutions.com/tunnelbox/),
   which links to this repository's releases: unpack, run `start.bat`, which loads the image
   locally (`docker load`); nothing is pulled from a registry;
 - **the registry image** with the root [`docker-compose.yml`](../docker-compose.yml) —
@@ -216,7 +216,7 @@ Tunnelbox has its own distribution: the registry images (Docker Hub is its store
 serves the same image to the root `docker-compose.yml`) and this repository's releases,
 which carry the ZIP package. The hub repository
 [`Mysttic/Mysttic`](https://github.com/Mysttic/Mysttic) (GitHub Pages,
-[mysttic.github.io/Mysttic](https://mysttic.github.io/Mysttic/)) stays the project page, as
+[programistticsolutions.com](https://programistticsolutions.com/)) stays the project page, as
 it does for the author's other programs. Its only Tunnelbox release is the copy of 3.1.0
 kept there for 3.0.0 panels (see below), and no workflow here writes to it.
 

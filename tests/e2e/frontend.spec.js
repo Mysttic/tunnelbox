@@ -569,7 +569,7 @@ const NOWA_WERSJA = {
   download: "https://github.com/Mysttic/tunnelbox/releases/download/v2.8.0/tunnelbox-2.8.0.zip",
   size: 147 * 1024 * 1024,
   published_at: "2026-09-01T10:00:00Z",
-  page: "https://mysttic.github.io/Mysttic/tunnelbox/",
+  page: "https://programistticsolutions.com/tunnelbox/",
 };
 
 async function pokazPasek(page, info) {

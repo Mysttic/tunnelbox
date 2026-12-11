@@ -37,7 +37,7 @@ $version = '3.4.5'
 $tag = "v$version"
 $assetName = "tunnelbox-$version.zip"
 $downloadUrl = "https://github.com/Mysttic/tunnelbox/releases/download/$tag/$assetName"
-$pageUrl = 'https://mysttic.github.io/Mysttic/tunnelbox/'
+$pageUrl = 'https://programistticsolutions.com/tunnelbox/'
 $failures = New-Object System.Collections.Generic.List[string]
 $savedEnvironment = @{}
 foreach ($name in 'LOCALAPPDATA', 'TUNNELBOX_UPDATE_TEST') {

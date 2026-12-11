@@ -37,7 +37,7 @@ $token = 'atrapa-tokenu-notion'
 $dataSource = '0123456789abcdef0123456789abcdef'
 $dataSourceDashed = '01234567-89ab-cdef-0123-456789abcdef'
 $dockerHubUrl = 'https://hub.docker.com/r/programistticsolutions/tunnelbox'
-$pageUrl = 'https://mysttic.github.io/Mysttic/tunnelbox/'
+$pageUrl = 'https://programistticsolutions.com/tunnelbox/'
 $disclaimer = 'Tunnelbox is an independent project, not affiliated with or endorsed by Fortinet.'
 $pullRequest = 'https://github.com/Mysttic/tunnelbox/pull/50'
 $failures = New-Object System.Collections.Generic.List[string]
@@ -267,7 +267,7 @@ function Test-Download($Blocks) {
     $hub = @($Blocks | Where-Object { (Get-BlockText $_) -like 'The image on Docker Hub:*' })
     Test-That 'Docker Hub: odnośnik' ($hub.Count -eq 1 -and (@(Get-LinkUrl $hub[0]) -join ' ') -eq $dockerHubUrl -and (Get-BlockText $hub[0]) -eq 'The image on Docker Hub: hub.docker.com/r/programistticsolutions/tunnelbox')
     $package = @($Blocks | Where-Object { (Get-BlockText $_) -like 'The package for Windows*' })
-    Test-That 'paczka: odnośnik do strony projektu' ($package.Count -eq 1 -and (@(Get-LinkUrl $package[0]) -join ' ') -eq $pageUrl -and (Get-BlockText $package[0]) -eq 'The package for Windows, macOS and Linux, with the install steps: mysttic.github.io/Mysttic/tunnelbox/')
+    Test-That 'paczka: odnośnik do strony projektu' ($package.Count -eq 1 -and (@(Get-LinkUrl $package[0]) -join ' ') -eq $pageUrl -and (Get-BlockText $package[0]) -eq 'The package for Windows, macOS and Linux, with the install steps: programistticsolutions.com/tunnelbox/')
     $lines = @(Get-PostLines $Blocks)
     $fortinet = @($lines | Where-Object { $_ -like '*not affiliated with or endorsed by Fortinet*' })
     Test-That 'zdanie o Fortinecie raz, przed podziękowaniem' ($fortinet.Count -eq 1 -and $lines.Count -ge 2 -and $lines[$lines.Count - 2] -eq $disclaimer -and $lines[$lines.Count - 1] -eq 'Thank you for supporting my work!')
@@ -433,7 +433,7 @@ try {
             "Settings live in vault.enc as before. $disclaimer", '',
             '### Changed',
             "- **Updates come from the project's own releases** (issue #20). The panel asks GitHub.",
-            '- **The [project page](https://mysttic.github.io/Mysttic/tunnelbox/) links to',
+            '- **The [project page](https://programistticsolutions.com/tunnelbox/) links to',
             '  Docker Hub** (issues #21 and #22).', '',
             '## [3.0.1] - 2026-12-01', '',
             '### Fixed',

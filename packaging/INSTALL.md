@@ -48,7 +48,7 @@ connection list with an **"⬆️ Update"** button — one click downloads the p
 installs it in the background (a separate window shows the progress). Nothing to unpack.
 
 You can also do it the old way: download the package from the
-[project page](https://mysttic.github.io/Mysttic/tunnelbox/), unpack it **anywhere** and
+[project page](https://programistticsolutions.com/tunnelbox/), unpack it **anywhere** and
 run `start.bat`. The rest happens by itself: the script moves your saved
 connections over from the previous version, removes its container and image, then starts
 the new one.

@@ -146,7 +146,7 @@ const BEZ_AKTUALIZACJI = {
   latest: WERSJA,
   available: false,
   install: "package",     // paczka ZIP: pasek z przyciskami, nie polecenie dla rejestru
-  page: "https://mysttic.github.io/Mysttic/tunnelbox/",
+  page: "https://programistticsolutions.com/tunnelbox/",
 };
 
 // „nowsza wersja" na zrzucie liczona od bieżącej — wpisana na sztywno zestarzałaby się
