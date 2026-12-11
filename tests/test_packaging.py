@@ -532,6 +532,31 @@ def test_start_rejestruje_protokol_rdp(start):
     assert "rdp-launcher.ps1" in text
 
 
+def test_konfiguracja_dla_rejestru_rejestruje_to_samo_co_start():
+    """Instalacja z rejestru nie ma start.bat: protokół rejestruje skrypt, który podaje
+    panel (/api/fast-rdp/setup.ps1). Wpis w HKCU musi być identyczny jak ze start.ps1 —
+    inaczej każda zmiana instalacji (ZIP po rejestrze i odwrotnie) nadpisywałaby go
+    na zmianę, a helper leżałby w dwóch miejscach."""
+    setup = bez_komentarzy(tekst("packaging/fast-rdp-setup.ps1"))
+    start = bez_komentarzy(tekst("start.ps1"))
+    polecenie = re.search(r"^\s*(\$command = .+)$", start, re.M).group(1)
+    assert polecenie in setup
+    assert '"HKCU:\\Software\\Classes\\tunnelbox-rdp"' in setup
+    assert "Join-Path $env:LOCALAPPDATA 'Tunnelbox'" in setup
+    assert "'rdp-launcher.ps1'" in setup
+    assert "__RDP_LAUNCHER_BASE64__" in setup
+    # przez iex skrypt działa w sesji użytkownika — nic nie może w niej zostać
+    assert setup.lstrip().startswith("& {"), "skrypt ma być w całości blokiem & { … }"
+
+
+def test_obraz_zawiera_skrypt_konfiguracji_rdp():
+    """Panel w obrazie z rejestru podaje skrypt i helper — oba muszą być w obrazie."""
+    dockerfile = bez_komentarzy(tekst("Dockerfile"))
+    kopia = next(linia for linia in dockerfile.splitlines() if "/app/packaging/" in linia)
+    assert "packaging/rdp-launcher.ps1" in kopia and "packaging/fast-rdp-setup.ps1" in kopia
+    assert "packaging" not in (ROOT / ".dockerignore").read_text(encoding="utf-8")
+
+
 def test_obrazy_trafiaja_do_rejestru_na_trzy_architektury():
     """Instalacja z rejestru (docker-compose.yml) ciągnie ghcr.io/mysttic/tunnelbox:latest
     na każdym komputerze: Mac z Apple Silicon i Raspberry Pi potrzebują arm64 i arm/v7.
@@ -1064,7 +1089,7 @@ def test_ci_sprawdza_skrypty_powershell_i_sh():
     assert re.search(r"^    runs-on: windows-latest$", windows, re.M)
     assert re.search(r"^    defaults:\n      run:\n        shell: powershell$", windows, re.M)
     for polecenie in (r".\.github\scripts\analiza-ps1.ps1", r".\packaging\update-launcher-test.ps1",
-                      r".\.github\scripts\post-bmc-test.ps1"):
+                      r".\.github\scripts\post-bmc-test.ps1", r".\packaging\fast-rdp-setup-test.ps1"):
         assert re.search(rf"^          {re.escape(polecenie)}$", windows, re.M), polecenie
     analiza = tekst(".github/scripts/analiza-ps1.ps1")
     assert "git -C $root ls-files '*.ps1'" in analiza

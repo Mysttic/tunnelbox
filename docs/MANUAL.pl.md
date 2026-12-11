@@ -282,6 +282,18 @@ w kliencie RDP/SSH/VNC zamiast prawdziwego IP maszyny.
 Kliknięcie **„Połącz przez RDP"** od razu otwiera pulpit zdalny — **nie musisz nic
 włączać**. Konfiguruje się to samo przy uruchamianiu programu przez `start.bat`.
 
+**Instalacja z rejestru** (przez `docker compose`)? Nie ma wtedy `start.bat`, a kontener
+nie sięga do rejestru Windows, więc uruchom raz w PowerShellu — bez uprawnień
+administratora:
+
+```powershell
+irm http://127.0.0.1:25263/api/fast-rdp/setup.ps1 | iex
+```
+
+Panel pokazuje to polecenie (z przyciskiem kopiowania) w **⚙ Ustawieniach** i w podpowiedzi,
+która pojawia się, gdy kliknięcie nic nie otworzy. Robi to samo co `start.bat`: kopiuje
+helper RDP do `%LOCALAPPDATA%\Tunnelbox` i rejestruje go dla Twojego konta Windows.
+
 Co to daje:
 - **zero klikania przy każdym połączeniu** — pulpit zdalny startuje wprost adresem
   maszyny, więc Windows nie pyta o zgodę na „połączenie od nieznanego wydawcy",
@@ -302,7 +314,8 @@ i nie wymaga uprawnień administratora.
 
 Gdyby po kliknięciu nic się nie otworzyło (np. panel uruchomiono bez `start.bat`),
 panel sam to zauważy i pokaże podpowiedź z przyciskiem **„⬇️ Pobierz plik .rdp"** —
-połączysz się od ręki, a szybkie łączenie naprawisz ponownym uruchomieniem `start.bat`.
+połączysz się od ręki, a szybkie łączenie naprawisz ponownym uruchomieniem `start.bat`
+(albo, przy instalacji przez `docker compose`, poleceniem powyżej — podpowiedź je kopiuje).
 
 Wolisz pobierać plik ręcznie? W nagłówku kliknij **⚙ Ustawienia** i wyłącz
 **„Szybkie łączenie RDP"** — wtedy w menu ⋮ zamiast „Połącz przez RDP" pojawi się

@@ -1,5 +1,6 @@
 """Testy kontraktu API (FastAPI TestClient)."""
 
+import base64
 import os
 import pathlib
 import re
@@ -455,6 +456,31 @@ def test_ipsec_connect_z_tokenem_wymaga_kodu(client, auth):
     r = client.post(f"/api/profiles/{pid}/connect", headers=auth, json={"otp": "123456"})
     assert r.status_code == 200, r.text
     client.post(f"/api/profiles/{pid}/disconnect", headers=auth)
+
+
+# --- szybkie łączenie RDP przy instalacji z rejestru ---
+
+def test_skrypt_konfiguracji_rdp_bez_logowania(client):
+    """PowerShell nie ma sesji panelu, a skrypt nie zawiera nic z sejfu."""
+    r = client.get("/api/fast-rdp/setup.ps1")
+    assert r.status_code == 200, r.text
+    # Windows PowerShell 5.1 bez charset czyta odpowiedź jako ISO-8859-1
+    assert r.headers["content-type"] == "text/plain; charset=utf-8"
+    assert not r.text.startswith("\ufeff"), "BOM przed & { psuje iex"
+    assert "__RDP_LAUNCHER_BASE64__" not in r.text
+    assert "HKCU:\\Software\\Classes\\tunnelbox-rdp" in r.text
+
+
+def test_skrypt_konfiguracji_rdp_niesie_helper_bajt_w_bajt(client):
+    root = pathlib.Path(__file__).parent.parent
+    r = client.get("/api/fast-rdp/setup.ps1")
+    zakodowany = re.search(r"FromBase64String\('([A-Za-z0-9+/=]+)'\)", r.text).group(1)
+    assert base64.b64decode(zakodowany) == (root / "packaging" / "rdp-launcher.ps1").read_bytes()
+
+
+def test_skrypt_konfiguracji_rdp_bez_plikow_to_404(client, main_mod, monkeypatch):
+    monkeypatch.setattr(main_mod, "_packaging_dir", lambda: None)
+    assert client.get("/api/fast-rdp/setup.ps1").status_code == 404
 
 
 # --- nagłówek Host (DNS rebinding) ---

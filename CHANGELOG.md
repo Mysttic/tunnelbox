@@ -13,7 +13,17 @@ pulls it into the GitHub release notes automatically.
 
 ## [Unreleased]
 
-The project page has its own address now.
+Fast RDP connect now works with the `docker compose` install on Windows too, and the
+project page has its own address.
+
+### Added
+- **Fast RDP connect for the `docker compose` install.** Installed from the registry, Tunnelbox
+  has no `start.bat` to register "Connect over RDP" with Windows, so the click used to open
+  nothing. The panel now offers a one-line PowerShell command,
+  `irm http://127.0.0.1:25263/api/fast-rdp/setup.ps1 | iex`, run once without administrator
+  rights: in ⚙ Settings and in the hint shown when remote desktop does not open, with a copy
+  button. It sets up the same thing as `start.bat`, so switching to the ZIP package later
+  changes nothing.
 
 ### Changed
 - **The project page is at programistticsolutions.com/tunnelbox/.** The update bar in the

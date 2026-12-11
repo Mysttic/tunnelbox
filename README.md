@@ -72,9 +72,17 @@ docker compose up -d
 - **Images:** `ghcr.io/mysttic/tunnelbox` (GHCR) and `programistticsolutions/tunnelbox` (Docker Hub) for
   `linux/amd64`, `linux/arm64` and `linux/arm/v7`, tagged `latest`, `X.Y.Z` and `X.Y`. To pin
   a version, change `:latest` in `docker-compose.yml`.
-- **On Windows** this path runs no `start.bat`, so fast RDP connect and the one-click update
-  are not set up — the panel offers "Download .rdp file" instead (turn off ⚙ Settings →
-  Fast RDP connect to get it straight away). Want both? Use the ZIP package below.
+- **On Windows** this path runs no `start.bat`, and the container cannot reach the Windows
+  registry, so fast RDP connect needs one command, run once in PowerShell (no administrator
+  rights); the panel shows it in ⚙ Settings and when a click on "Connect over RDP" opens
+  nothing:
+
+  ```powershell
+  irm http://127.0.0.1:25263/api/fast-rdp/setup.ps1 | iex
+  ```
+
+  The one-click update is not available here — update with the two commands above, or use the
+  ZIP package below.
 
 ### 2. Offline ZIP package
 

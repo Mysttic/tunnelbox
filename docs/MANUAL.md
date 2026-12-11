@@ -277,6 +277,18 @@ instead of the machine's real IP.
 Clicking **"Connect over RDP"** opens remote desktop immediately — **there is nothing to
 turn on**. It is configured automatically when the program is started through `start.bat`.
 
+**Installed from the registry** (with `docker compose`)? There is no `start.bat` then, and
+the container cannot reach the Windows registry, so run this once in PowerShell — no
+administrator rights needed:
+
+```powershell
+irm http://127.0.0.1:25263/api/fast-rdp/setup.ps1 | iex
+```
+
+The panel shows this command (with a copy button) in **⚙ Settings** and in the hint that
+appears when a click opens nothing. It does the same as `start.bat`: copies the RDP helper
+to `%LOCALAPPDATA%\Tunnelbox` and registers it for your Windows account.
+
 What you get:
 - **no clicking on every connection** — remote desktop starts straight at the machine's
   address, so Windows does not ask about a connection "from an unknown publisher",
@@ -296,7 +308,8 @@ no administrator rights.
 
 If nothing opens after the click (e.g. the panel was started without `start.bat`), the
 panel notices and shows a hint with a **"⬇️ Download .rdp file"** button — you connect
-right away, and fix fast connect by running `start.bat` again.
+right away, and fix fast connect by running `start.bat` again (or, for a `docker compose`
+install, the command above — the hint copies it for you).
 
 Prefer downloading the file by hand? In the header click **⚙ Settings** and turn off
 **"Fast RDP connect"** — the ⋮ menu then offers **"⬇️ Download .rdp file"** instead of

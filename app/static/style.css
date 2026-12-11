@@ -138,6 +138,7 @@ label.checkbox input { width: auto; margin: 0; }
   margin: 2px 0;
 }
 .checkbox-hint { margin: 2px 0 10px 26px; }
+.fast-rdp-setup code { display: block; margin: 4px 0; user-select: all; word-break: break-all; }
 code {
   font-family: ui-monospace, Consolas, monospace;
   background: var(--bg);

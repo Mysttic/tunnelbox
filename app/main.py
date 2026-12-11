@@ -423,6 +423,37 @@ def update_check(x_auth: str | None = Header(default=None)):
     return _update_info(force=True)
 
 
+# --- szybkie łączenie RDP ---
+
+def _packaging_dir() -> Path | None:
+    """Skrypty dla Windows. W obrazie Dockerfile kopiuje je do /app/packaging,
+    przy uruchomieniu ze źródeł leżą w katalogu wyżej."""
+    here = Path(__file__).resolve().parent
+    for path in (here / "packaging", here.parent / "packaging"):
+        if (path / "fast-rdp-setup.ps1").is_file() and (path / "rdp-launcher.ps1").is_file():
+            return path
+    return None
+
+
+@app.get("/api/fast-rdp/setup.ps1")
+def fast_rdp_setup():
+    """Jednorazowa konfiguracja szybkiego łączenia RDP na Windows przy instalacji
+    z rejestru, gdzie nie ma start.bat, który by ją zrobił. Panel podpowiada
+    `irm http://127.0.0.1:<port>/api/fast-rdp/setup.ps1 | iex`. Bez autoryzacji:
+    skrypt jest ten sam dla każdego i nie zawiera nic z sejfu, a PowerShell
+    nie ma sesji panelu. Helper jedzie w base64, żeby trafił na dysk bajt w bajt."""
+    folder = _packaging_dir()
+    if folder is None:
+        raise HTTPException(404, "Not found")
+    template = (folder / "fast-rdp-setup.ps1").read_text(encoding="utf-8-sig")
+    launcher = base64.b64encode((folder / "rdp-launcher.ps1").read_bytes()).decode("ascii")
+    return Response(
+        template.replace("__RDP_LAUNCHER_BASE64__", launcher),
+        media_type="text/plain; charset=utf-8",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 # --- profile ---
 
 @app.post("/api/profiles")

@@ -260,9 +260,11 @@ jobs:
   # helpery protokołów tunnelbox-update:// i tunnelbox-rdp://). analiza-ps1.ps1 parsuje każdy
   # plik .ps1 parserem 5.1 i sprawdza go PSScriptAnalyzerem ze stałym zestawem reguł
   # (PSScriptAnalyzerSettings.psd1). Testy uruchamiają skrypty na atrapach API na localhost:
-  # helper aktualizacji i wpis „Post BMC”. Porównują polskie komunikaty z wyjścia procesów
-  # potomnych, a te dziedziczą stronę kodową konsoli, która zależy od języka systemu (w 437
-  # z angielskiego Windowsa nie ma polskich liter), więc kroki przełączają konsolę na UTF-8.
+  # helper aktualizacji i wpis „Post BMC”; skrypt konfiguracji szybkiego RDP z panelu
+  # (instalacja z rejestru) rejestruje protokół w HKCU runnera i sprząta po sobie. Porównują
+  # polskie komunikaty z wyjścia procesów potomnych, a te dziedziczą stronę kodową konsoli,
+  # która zależy od języka systemu (w 437 z angielskiego Windowsa nie ma polskich liter),
+  # więc kroki przełączają konsolę na UTF-8.
   powershell:
     name: Skrypty PowerShell (Windows PowerShell 5.1)
     # jak backend: PR do main nie uruchamia testów
@@ -290,6 +292,10 @@ jobs:
         run: |
           [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
           .\.github\scripts\post-bmc-test.ps1
+      - name: Test konfiguracji szybkiego RDP (fast-rdp-setup-test.ps1)
+        run: |
+          [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+          .\packaging\fast-rdp-setup-test.ps1
 
   # Skrypty sh (#21): start.sh z repozytorium i z paczki (Linux i Mac), entrypoint.sh
   # i tools/diagnose.sh z obrazu oraz testy. shellcheck sprawdza każdy plik .sh śledzony przez
