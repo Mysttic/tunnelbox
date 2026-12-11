@@ -13,7 +13,8 @@ pulls it into the GitHub release notes automatically.
 
 ## [Unreleased]
 
-Fast RDP connect now works with the `docker compose` install on Windows too.
+Fast RDP connect now works with the `docker compose` install on Windows too, and the
+project page has its own address.
 
 ### Added
 - **Fast RDP connect for the `docker compose` install.** Installed from the registry, Tunnelbox
@@ -23,6 +24,12 @@ Fast RDP connect now works with the `docker compose` install on Windows too.
   rights: in ⚙ Settings and in the hint shown when remote desktop does not open, with a copy
   button. It sets up the same thing as `start.bat`, so switching to the ZIP package later
   changes nothing.
+
+### Changed
+- **The project page is at programistticsolutions.com/tunnelbox/.** The update bar in the
+  panel, the Windows update helper, the Buy Me a Coffee post, the README, the install guide
+  and the manual link there. The old address, mysttic.github.io/Mysttic/tunnelbox/, still
+  redirects to it.
 
 ## [3.3.0]
 
@@ -89,7 +96,7 @@ look in the old place, so this version waits for them there and moves them over.
 
 ### Changed
 - **FortiVPN 2 is now Tunnelbox.** The program has a new name and a new
-  [project page](https://mysttic.github.io/Mysttic/tunnelbox/), and its code is released
+  [project page](https://programistticsolutions.com/tunnelbox/), and its code is released
   under the [MIT License](LICENSE). It still connects to Forti SSL-VPN and IPsec gateways
   exactly as before. Tunnelbox is an independent project, not affiliated with or endorsed
   by Fortinet.

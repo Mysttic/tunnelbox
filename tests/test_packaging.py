@@ -108,7 +108,7 @@ LAUNCHER = tekst("packaging/update-launcher.ps1")
 # (prefiks tunnelbox-v) czytają już tylko panele 3.0.0, a stoi tam na stałe kopia 3.1.0.
 REPO = "Mysttic/tunnelbox"
 HUB = "Mysttic/Mysttic"
-PAGE = "https://mysttic.github.io/Mysttic/tunnelbox/"
+PAGE = "https://programistticsolutions.com/tunnelbox/"
 
 COMPOSE = ["docker-compose.yml", "docker-compose.build.yml", "packaging/docker-compose.yml"]
 COMPOSE_Z_PORTAMI = ["docker-compose.yml", "packaging/docker-compose.yml"]

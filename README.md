@@ -87,7 +87,7 @@ docker compose up -d
 ### 2. Offline ZIP package
 
 Download `tunnelbox-X.Y.Z.zip` from the
-[project page](https://mysttic.github.io/Mysttic/tunnelbox/) (it is attached to every
+[project page](https://programistticsolutions.com/tunnelbox/) (it is attached to every
 [release](https://github.com/Mysttic/tunnelbox/releases/latest) of this repository) and unpack
 it into any folder. The package carries the image (`tunnelbox-image-X.Y.Z.tar.gz`): the start script
 loads it locally (`docker load`), so nothing is built and nothing is pulled from a registry.

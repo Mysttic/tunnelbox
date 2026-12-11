@@ -92,7 +92,7 @@ and the advisory is published with it, crediting you unless you prefer otherwise
   like any root-level local tool: whoever controls the container has root on the Docker
   host (the Docker Desktop virtual machine on Windows and macOS, the computer itself on
   Linux). Install it only from the
-  [project page](https://mysttic.github.io/Mysttic/tunnelbox/) or from the images this
+  [project page](https://programistticsolutions.com/tunnelbox/) or from the images this
   repository's workflow publishes (`ghcr.io/mysttic/tunnelbox`, `programistticsolutions/tunnelbox` on
   Docker Hub).
 - **Locking the panel protects the configuration, not active tunnels.** VPN connections

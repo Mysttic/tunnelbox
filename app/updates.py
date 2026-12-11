@@ -35,7 +35,7 @@ log = logging.getLogger("tunnelbox.updates")
 RELEASES_REPO = "Mysttic/tunnelbox"
 TAG_PREFIX = "v"
 ASSET_RE = re.compile(r"^tunnelbox-\d+\.\d+\.\d+\.zip$")
-PAGE_URL = "https://mysttic.github.io/Mysttic/tunnelbox/"
+PAGE_URL = "https://programistticsolutions.com/tunnelbox/"
 API_URL = f"https://api.github.com/repos/{RELEASES_REPO}/releases?per_page=100"
 
 TIMEOUT = 6          # sekundy na odpowiedź API

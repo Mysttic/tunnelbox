@@ -49,7 +49,7 @@ z przyciskiem **„⬆️ Zaktualizuj"** — kliknięcie pobiera paczkę i insta
 (postęp widać w osobnym oknie). Nic nie trzeba rozpakowywać.
 
 Można też jak dotąd: pobrać paczkę ze
-[strony projektu](https://mysttic.github.io/Mysttic/tunnelbox/), rozpakować
+[strony projektu](https://programistticsolutions.com/tunnelbox/), rozpakować
 **gdziekolwiek** i uruchomić `start.bat`. Reszta dzieje się sama — skrypt przenosi zapisane
 połączenia z poprzedniej wersji, usuwa jej kontener i obraz, po czym uruchamia nową.
 

@@ -235,7 +235,7 @@ def test_panel_pyta_wlasne_repozytorium():
     assert updates.API_URL == (
         "https://api.github.com/repos/Mysttic/tunnelbox/releases?per_page=100")
     assert updates.TAG_PREFIX == "v"
-    assert updates.PAGE_URL == "https://mysttic.github.io/Mysttic/tunnelbox/"
+    assert updates.PAGE_URL == "https://programistticsolutions.com/tunnelbox/"
     # lista + najwyższa wersja, a nie /releases/latest: ta sama reguła co szkice i wstępne
     assert "/releases/latest" not in updates.API_URL
 
