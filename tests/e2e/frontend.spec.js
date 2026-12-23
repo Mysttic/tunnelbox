@@ -461,8 +461,9 @@ test("typ IPsec odsłania własne pola i chowa te od SSL-VPN", async ({ page }) 
   await expect(page.locator("#ipsec-fields")).toBeVisible();
   await expect(page.locator("#f-port-wrap")).toBeHidden();
   await expect(page.locator("#f-realm-wrap")).toBeHidden();
-  // IPsec nie zna zatwierdzania na telefonie
+  // IPsec nie zna zatwierdzania na telefonie ani kodu wysyłanego w trakcie logowania
   await expect(page.locator("#token-push-wrap")).toBeHidden();
+  await expect(page.locator("#token-email-wrap")).toBeHidden();
   // domyślny tryb pyta o użytkownika, więc login i hasło zostają
   await expect(page.locator("#creds-row")).toBeVisible();
 });
@@ -732,4 +733,76 @@ test("ustawienie z sejfu przestawia język panelu", async ({ page }) => {
     render();
   });
   await expect(page.locator("#settings-btn")).toHaveText("⚙ Ustawienia");
+});
+
+test("kod z e-maila: łączenie bez okna, a gdy brama wyśle kod, panel o niego pyta (#52)", async ({ page }) => {
+  await toMain(page);
+  await page.evaluate(() => {
+    const p = { id: "a1", name: "Klient Alfa", host: "vpn.alfa.pl", token_mode: "email", forwards: [] };
+    window.__stan = { state: "disconnected", detail: "", forwards: [], log: [] };
+    window.__wyslane = [];
+    window.fetch = async (url, opts) => {
+      const u = String(url);
+      const body = opts && opts.body ? JSON.parse(opts.body) : null;
+      if (u.endsWith("/connect")) {
+        window.__wyslane.push(["connect", body]);
+        window.__stan = { state: "need_otp", detail: "kod wysłany", forwards: [], log: [] };
+      } else if (u.endsWith("/otp")) {
+        window.__wyslane.push(["otp", body]);
+        window.__stan = { state: "connecting", detail: "", forwards: [], log: [] };
+      }
+      const stan = { profiles: [p], connections: { a1: window.__stan },
+                     port_range: [13391, 13449], settings: {} };
+      return { ok: true, status: 200, json: async () => (u.endsWith("/api/state") ? stan : { ok: true }) };
+    };
+    refresh();
+  });
+
+  // tryb "email" łączy od razu — kodu jeszcze nie ma
+  await page.getByRole("button", { name: await tekst(page, "card.connect"), exact: true }).click();
+  await expect(page.locator("#otp-dialog")).toBeVisible();
+  expect(await page.evaluate(() => window.__wyslane[0])).toEqual(["connect", { otp: null }]);
+  await expect(page.locator("#otp-hint")).toContainText("Klient Alfa");
+  await expect(page.locator("#otp-submit")).toHaveText(await tekst(page, "otp.send"));
+  await expect(page.locator(".status")).toHaveText(await tekst(page, "status.need_otp"));
+
+  // „Anuluj” zamyka okno na dobre — wraca tylko z przycisku na karcie
+  await page.click("#otp-cancel");
+  await page.evaluate(() => refresh());
+  await expect(page.locator("#otp-dialog")).toBeHidden();
+  await page.getByRole("button", { name: await tekst(page, "card.enterCode"), exact: true }).click();
+  await expect(page.locator("#otp-dialog")).toBeVisible();
+
+  await page.fill("#otp-input", " 123456 ");
+  await page.click("#otp-submit");
+  await expect.poll(() => page.evaluate(() => window.__wyslane.length)).toBe(2);
+  expect(await page.evaluate(() => window.__wyslane[1])).toEqual(["otp", { otp: "123456" }]);
+  await expect(page.locator(".status")).toHaveText(await tekst(page, "status.connecting"));
+});
+
+test("zapis profilu z kodem z e-maila wysyła token_mode=email", async ({ page }) => {
+  await toMain(page);
+  await page.evaluate(() => openEditor(null));
+  await page.check("#f-token");
+  await page.check('input[name="token-mode"][value="email"]');
+  await page.evaluate(() => {
+    window.__captured = null;
+    window.fetch = async (url, opts) => {
+      if (opts && opts.method === "POST" && String(url).includes("/api/profiles")) {
+        window.__captured = JSON.parse(opts.body);
+      }
+      return { ok: true, status: 200, json: async () => ({ id: "x" }) };
+    };
+  });
+  await page.fill("#f-name", "Test");
+  await page.fill("#f-host", "vpn.test.pl");
+  await page.fill("#f-username", "u");
+  await page.fill("#f-password", "haslo");
+  await page.click("#editor-save");
+  expect((await page.evaluate(() => window.__captured)).token_mode).toBe("email");
+
+  // ponowne otwarcie profilu zaznacza ten sam tryb
+  await page.evaluate(() => openEditor({ id: "x", name: "Test", host: "h", username: "u",
+                                         password: "p", token_mode: "email", forwards: [] }));
+  await expect(page.locator('input[name="token-mode"][value="email"]')).toBeChecked();
 });

@@ -58,8 +58,14 @@ NET_FAIL_RE = re.compile(
     re.I,
 )
 PPP_FAIL_RE = re.compile(r"/dev/ppp|Cannot open .*ppp|pppd", re.I)
+# Pytanie openfortivpn o kod drugiego składnika. Pada, gdy brama dopiero po haśle
+# wysyła kod (e-mail, SMS: "tokeninfo") albo gdy sama pyta o hasło jednorazowe
+# (formularz z "Please ..."). openfortivpn wypisuje je bez końca linii i czeka na
+# kod na stdin, więc szukamy go w niedokończonej linii.
+OTP_PROMPT_RE = re.compile(r"^(Two-factor authentication token|Please .+?): $")
+OTP_MAX_LEN = 64  # bufor kodu w openfortivpn (OTP_SIZE)
 
-ACTIVE_STATES = {"connecting", "connected", "disconnecting"}
+ACTIVE_STATES = {"connecting", "need_otp", "connected", "disconnecting"}
 KILL_GRACE_SECONDS = 10
 
 # Katalogi plików pomocniczych tunelu. Są stałymi modułu, żeby testy mogły
@@ -76,14 +82,20 @@ def vpn_type(profile: dict) -> str:
     return "ipsec" if profile.get("vpn_type") == "ipsec" else "ssl"
 
 
+TOKEN_MODES = ("none", "code", "push", "email")
+
+
 def token_mode(profile: dict) -> str:
-    """Zwraca tryb tokena: 'none' | 'code' | 'push'.
+    """Zwraca tryb tokena: 'none' | 'code' | 'push' | 'email'.
+
+    'email': kod przychodzi (e-mailem albo SMS-em) dopiero po rozpoczęciu logowania,
+    więc panel pyta o niego w trakcie łączenia, a nie przed nim (issue #52).
 
     Wspiera stary format profilu (pole requires_token) — brak token_mode oznacza
     'code', jeśli requires_token było prawdą.
     """
     mode = profile.get("token_mode")
-    if mode in ("none", "code", "push"):
+    if mode in TOKEN_MODES:
         return mode
     return "code" if profile.get("requires_token") else "none"
 
@@ -170,6 +182,22 @@ class ConnectionManager:
             if conn and conn.state not in ACTIVE_STATES:
                 del self._connections[profile_id]
 
+    def send_otp(self, profile_id: str, otp: str):
+        """Przekazuje openfortivpn kod, o który zapytał w trakcie logowania (stan need_otp)."""
+        with self._lock:
+            conn = self._connections.get(profile_id)
+            if not conn or conn.state != "need_otp":
+                raise ConnectionError_(t("conn.noOtpWanted"), code="no_otp_wanted")
+            proc = conn.vpn_proc
+            try:
+                proc.stdin.write(otp + "\n")
+                proc.stdin.flush()
+            except (OSError, ValueError, AttributeError):
+                # klient zdążył się zakończyć — stan końcowy ustawi _run
+                raise ConnectionError_(t("conn.noOtpWanted"), code="no_otp_wanted")
+            conn.state = "connecting"
+            conn.detail = ""
+
     def take_pending_cert(self, profile_id: str) -> str | None:
         with self._lock:
             conn = self._connections.get(profile_id)
@@ -245,7 +273,9 @@ class ConnectionManager:
         """Tunel Forti SSL-VPN. Zwraca True, jeśli udało się dojść do stanu połączonego.
 
         openfortivpn relacjonuje postęp na stdout, więc jedna pętla czyta log,
-        rozpoznaje w nim błędy i wyłapuje moment wstania tunelu.
+        rozpoznaje w nim błędy i wyłapuje moment wstania tunelu. Gdy brama zażąda
+        kodu w trakcie logowania, openfortivpn pyta o niego na stdin: połączenie
+        przechodzi wtedy w stan need_otp i czeka, aż panel poda kod (send_otp).
         """
         cfg_path = f"{SSL_CONFIG_DIR}/vpn_{conn.profile_id}.conf"
         connected_seen = False
@@ -258,15 +288,21 @@ class ConnectionManager:
                 conn.vpn_proc = subprocess.Popen(
                     ["ip", "netns", "exec", conn.ns, "stdbuf", "-oL", "-eL",
                      "openfortivpn", "-c", cfg_path],
-                    stdin=subprocess.DEVNULL,
+                    stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                     text=True, errors="replace", start_new_session=True,
                 )
 
-            for line in conn.vpn_proc.stdout:
-                line = line.rstrip()
+            for raw in _client_lines(conn.vpn_proc.stdout):
+                line = raw.rstrip()
                 if line:
                     conn.log.append(line)
+                if OTP_PROMPT_RE.match(raw):
+                    with self._lock:
+                        if conn.state == "connecting" and not conn.stop_requested:
+                            conn.state = "need_otp"
+                            conn.detail = t("conn.otpWanted")
+                    continue
                 m = TRUSTED_CERT_RE.search(line)
                 if m:
                     conn.pending_cert = m.group(1)
@@ -292,6 +328,12 @@ class ConnectionManager:
             conn.vpn_proc.wait()
             return connected_seen
         finally:
+            proc = conn.vpn_proc
+            if proc is not None and proc.stdin is not None:
+                try:
+                    proc.stdin.close()
+                except OSError:
+                    pass
             try:
                 os.remove(cfg_path)
             except OSError:
@@ -552,6 +594,10 @@ class ConnectionManager:
             lines.append("no-ftm-push = 1")
             if otp:
                 lines.append(f"otp = {otp}")
+        elif mode == "email":
+            # kod przyjdzie dopiero po wysłaniu hasła — bez pola otp openfortivpn
+            # zapyta o niego na stdin, a panel poprosi o niego użytkownika
+            lines.append("no-ftm-push = 1")
         # mode == "push": nic nie dodajemy — openfortivpn wyśle push do aplikacji
         # i poczeka na zatwierdzenie na telefonie (domyślne zachowanie FTM).
         # mode == "none": bez tokena.
@@ -622,6 +668,31 @@ def _run(cmd: list):
         raise ConnectionError_(t("conn.missingTool", tool=cmd[0]))
     if result.returncode != 0:
         raise ConnectionError_(f"{' '.join(cmd)}: {result.stderr.strip()}")
+
+
+def _client_lines(stream):
+    """Linie wyjścia klienta VPN, razem z niedokończoną linią pytania o kod.
+
+    Pytanie openfortivpn o kod nie kończy się znakiem nowej linii, a zwykłe
+    iterowanie po strumieniu czekałoby na nią w nieskończoność. Czytamy więc po
+    znaku (strumień tekstowy i tak buforuje) i oddajemy niedokończoną linię,
+    gdy wygląda jak pytanie o kod.
+    """
+    buf = ""
+    while True:
+        ch = stream.read(1)
+        if not ch:
+            if buf:
+                yield buf
+            return
+        if ch == "\n":
+            yield buf
+            buf = ""
+            continue
+        buf += ch
+        if ch == " " and OTP_PROMPT_RE.match(buf):
+            yield buf
+            buf = ""
 
 
 def _run_quiet(cmd: list):

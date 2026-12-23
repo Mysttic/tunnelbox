@@ -304,6 +304,48 @@ def test_token_code_connect_without_otp_rejected(client, auth):
     assert client.post(f"/api/profiles/{pid}/connect", headers=auth, json={}).status_code == 400
 
 
+def test_token_email_connect_without_otp(client, auth):
+    # #52: kod z e-maila przychodzi dopiero po rozpoczęciu logowania
+    pid = client.post("/api/profiles", headers=auth,
+                      json=sample_profile(token_mode="email")).json()["id"]
+    r = client.post(f"/api/profiles/{pid}/connect", headers=auth, json={})
+    assert r.status_code == 200, r.text
+    client.post(f"/api/profiles/{pid}/disconnect", headers=auth)
+
+
+def test_kod_z_emaila_trafia_do_czekajacego_polaczenia(client, auth, main_mod, monkeypatch):
+    pid = client.post("/api/profiles", headers=auth,
+                      json=sample_profile(token_mode="email")).json()["id"]
+    przekazane = []
+    monkeypatch.setattr(main_mod.manager, "send_otp",
+                        lambda p, otp: przekazane.append((p, otp)))
+    r = client.post(f"/api/profiles/{pid}/otp", headers=auth, json={"otp": " 123456 "})
+    assert r.status_code == 200, r.text
+    assert przekazane == [(pid, "123456")]
+
+
+def test_kod_z_emaila_bez_czekajacego_polaczenia(client, auth):
+    pid = client.post("/api/profiles", headers=auth,
+                      json=sample_profile(token_mode="email")).json()["id"]
+    r = client.post(f"/api/profiles/{pid}/otp", headers=auth, json={"otp": "123456"})
+    assert r.status_code == 409
+    assert r.json()["detail"]["code"] == "no_otp_wanted"
+
+
+@pytest.mark.parametrize("otp", ["", "   ", "12\n34", "1" * 65])
+def test_kod_z_emaila_walidacja(client, auth, otp):
+    pid = client.post("/api/profiles", headers=auth,
+                      json=sample_profile(token_mode="email")).json()["id"]
+    assert client.post(f"/api/profiles/{pid}/otp", headers=auth,
+                       json={"otp": otp}).status_code == 422
+
+
+def test_kod_z_emaila_wymaga_autoryzacji_i_profilu(client, auth):
+    assert client.post("/api/profiles/brak/otp", json={"otp": "1"}).status_code == 401
+    assert client.post("/api/profiles/brak/otp", headers=auth,
+                       json={"otp": "1"}).status_code == 404
+
+
 def test_connect_none_ok(client, auth):
     pid = client.post("/api/profiles", headers=auth,
                       json=sample_profile(token_mode="none")).json()["id"]
@@ -405,6 +447,12 @@ def test_ipsec_nie_obsluguje_tokena_push(client, auth):
     # push to mechanizm FortiClienta po SSL-VPN — przy IPsec nie ma go jak zrealizować
     assert client.post("/api/profiles", headers=auth,
                        json=ipsec_profile(token_mode="push")).status_code == 422
+
+
+def test_ipsec_nie_obsluguje_kodu_z_emaila(client, auth):
+    # XAuth dokleja kod do hasła w konfiguracji — kod musi być znany przed połączeniem
+    assert client.post("/api/profiles", headers=auth,
+                       json=ipsec_profile(token_mode="email")).status_code == 422
 
 
 def test_ipsec_na_sam_psk_nie_wymaga_loginu(client, auth):

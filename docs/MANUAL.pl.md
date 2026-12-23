@@ -157,7 +157,7 @@ Poniżej ten sam formularz wypełniony przykładowymi danymi:
 | **Realm / ścieżka** (opcjonalnie) | Część adresu z Forti po ukośniku, np. `myrealm`. Zostaw puste, jeśli adres bramy jej nie ma. |
 | **Login** | Twoja nazwa użytkownika do VPN klienta. |
 | **Hasło** | Hasło do VPN. Ikonka 👁 pokazuje wpisane hasło. |
-| **Połączenie wymaga tokena** | Zaznacz, jeśli VPN klienta ma uwierzytelnianie dwuskładnikowe. Wybierz wtedy sposób: **„Wpisuję kod jednorazowy"** (z SMS-a/aplikacji — panel poprosi o kod przy łączeniu) albo **„Zatwierdzam logowanie w aplikacji (push)"** (dostaniesz powiadomienie na telefon i klikasz „Zatwierdź"). |
+| **Połączenie wymaga tokena** | Zaznacz, jeśli VPN klienta ma uwierzytelnianie dwuskładnikowe. Wybierz wtedy sposób: **„Wpisuję kod jednorazowy"** (z aplikacji lub tokena sprzętowego — panel poprosi o kod, zanim zacznie łączyć), **„Brama wysyła mi kod e-mailem lub SMS-em, gdy zaczynam łączyć"** (kod przychodzi dopiero po rozpoczęciu logowania, więc panel poprosi o niego wtedy) albo **„Zatwierdzam logowanie w aplikacji (push)"** (dostaniesz powiadomienie na telefon i klikasz „Zatwierdź"). |
 
 ### Połączenie IPsec
 
@@ -180,8 +180,8 @@ Adres w sieci klienta przydziela sama brama — nie musisz go nigdzie wpisywać.
 
 > **Token przy IPsec.** Jeśli połączenie wymaga tokena, wybierz **„Wpisuję kod
 > jednorazowy"**. Panel doklei kod do hasła, tak jak robi to FortiClient przy XAuth.
-> Zatwierdzanie na telefonie (push) działa tylko przy SSL-VPN — przy IPsec ta opcja
-> jest ukryta.
+> Zatwierdzanie na telefonie (push) i kod wysyłany e-mailem lub SMS-em działają tylko
+> przy SSL-VPN — przy IPsec te opcje są ukryte.
 
 ### Maszyny w sieci klienta
 
@@ -218,7 +218,14 @@ Na karcie połączenia kliknij zielony przycisk **Połącz**.
 
   ![Okno tokena](img/pl/07-token.png)
 
-  Wpisz aktualny kod (z SMS-a lub aplikacji) i kliknij **Połącz**.
+  Wpisz aktualny kod (z aplikacji lub tokena sprzętowego) i kliknij **Połącz**.
+
+- Jeśli wybrałeś **kod wysyłany e-mailem lub SMS-em**, panel od razu zaczyna łączyć:
+  brama sprawdza hasło i dopiero wtedy wysyła kod. Karta pokazuje **„Czeka na kod"**, a
+  to samo okienko otwiera się samo; wpisz kod z wiadomości i kliknij **Wyślij kod**. Jeśli
+  zamknąłeś okienko, przycisk **Wpisz kod** na karcie otworzy je ponownie. Brama przyjmuje
+  kod tylko przez krótki czas (zwykle około minuty), więc gdy wygaśnie, kliknij
+  **Rozłącz** i połącz się jeszcze raz po nowy.
 
 - Jeśli wybrałeś **zatwierdzenie w aplikacji (push)**, nic nie wpisujesz — na
   telefon przyjdzie powiadomienie, które musisz zatwierdzić. Panel poczeka i
