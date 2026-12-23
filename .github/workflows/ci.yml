@@ -172,7 +172,7 @@ jobs:
         uses: docker/setup-buildx-action@v3
       # load: true wczytuje obraz do lokalnego dockera, w którym test uruchamia kontener
       - name: Zbuduj obraz linux/amd64 (z cache warstw)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64
@@ -212,7 +212,7 @@ jobs:
       # tunnelbox:ci to obraz, którego szuka tests/ipsec/compose.yml: compose niczego wtedy
       # nie buduje od nowa ani nie pobiera (buduje tylko mały obraz bramy)
       - name: Zbuduj obraz linux/amd64 (z cache warstw)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64
