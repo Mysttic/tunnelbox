@@ -154,7 +154,7 @@ The same form filled in with example data:
 | **Realm / path** (optional) | The part of the Forti address after the slash, e.g. `myrealm`. Leave empty if the gateway address has none. |
 | **Username** | Your user name for the client's VPN. |
 | **Password** | The VPN password. The 👁 icon shows what you typed. |
-| **This connection needs a token** | Tick this if the client's VPN uses two-factor authentication. Then pick how: **"I type a one-time code"** (from SMS or an app — the panel asks for the code when connecting) or **"I approve the sign-in in a phone app (push)"** (you get a notification on your phone and tap "Approve"). |
+| **This connection needs a token** | Tick this if the client's VPN uses two-factor authentication. Then pick how: **"I type a one-time code"** (from an app or a hardware token — the panel asks for the code before it connects), **"The gateway sends me a code by e-mail or SMS once I connect"** (the code arrives only after the sign-in starts, so the panel asks for it then) or **"I approve the sign-in in a phone app (push)"** (you get a notification on your phone and tap "Approve"). |
 
 ### An IPsec connection
 
@@ -178,8 +178,8 @@ type it anywhere.
 
 > **A token with IPsec.** If the connection needs a token, choose **"I type a one-time
 > code"**. The panel appends the code to the password, exactly as FortiClient does with
-> XAuth. Approval on a phone (push) only works with SSL-VPN — with IPsec that option is
-> hidden.
+> XAuth. Approval on a phone (push) and a code sent by e-mail or SMS only work with
+> SSL-VPN — with IPsec those options are hidden.
 
 ### Machines in the client's network
 
@@ -216,7 +216,14 @@ On the connection card, click the green **Connect** button.
 
   ![Token dialog](img/en/07-token.png)
 
-  Type the current code (from SMS or an app) and click **Connect**.
+  Type the current code (from an app or a hardware token) and click **Connect**.
+
+- If you chose **a code sent by e-mail or SMS**, the panel starts connecting straight
+  away: the gateway checks your password and only then sends the code. The card shows
+  **"Waiting for the code"** and the same dialog opens by itself; type the code from the
+  message and click **Send the code**. If you closed the dialog, **Enter the code** on the
+  card opens it again. The gateway accepts the code for a limited time only (usually about
+  a minute), so if it expires, **Disconnect** and connect again for a new one.
 
 - If you chose **approval in an app (push)**, you type nothing — a notification arrives on
   your phone and you approve it there. The panel waits and connects once you do.
