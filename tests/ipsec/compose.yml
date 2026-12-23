@@ -1,0 +1,81 @@
+# Prawdziwy tunel IPsec do testu tests/ipsec/test_tunel_ipsec.py (Mysttic/tunnelbox#23).
+# W CI stawia go job „Tunel IPsec (strongSwan)” w .github/workflows/ci.yml. Droga ruchu:
+#
+#   test (host) -> 127.0.0.1:25271 -> tunnelbox:13391 -> socat w netns połączenia
+#     -> IPsec (IKEv2, PSK, NAT-T) -> brama 10.231.1.2 -> serwer TCP 10.231.2.10:7000
+#
+# Tunnelbox siedzi tylko w sieci wan, a serwer tylko w sieci lan. Docker nie przepuszcza
+# ruchu między osobnymi sieciami, więc do serwera prowadzi wyłącznie tunel przez bramę.
+#
+# Lokalnie (Linux albo Docker Desktop), z katalogu głównego repozytorium:
+#   docker compose -f tests/ipsec/compose.yml up -d --build --wait
+#   TUNNELBOX_IPSEC_PANEL=http://127.0.0.1:25270 python -m pytest tests/ipsec -q
+#   docker compose -f tests/ipsec/compose.yml down
+# Porty na hoście są inne niż w docker-compose.yml, więc test nie koliduje z działającym panelem.
+name: tunnelbox-test-ipsec
+
+services:
+  tunnelbox:
+    # Ten sam obraz co w teście dymnym (tests/kontener/test-dymny.sh). W CI buduje go krok joba
+    # (z cache warstw joba obraz) i compose bierze gotowy, a lokalnie --build buduje go z tego
+    # repozytorium. Z rejestru nic się nie pobiera.
+    image: tunnelbox:ci
+    build:
+      context: ../..
+    pull_policy: never
+    # jak w docker-compose.yml: netns, veth, NAT i polityki XFRM wymagają trybu uprzywilejowanego
+    privileged: true
+    init: true
+    ports:
+      - "127.0.0.1:25270:8080"
+      - "127.0.0.1:25271:13391"
+    networks:
+      wan:
+        ipv4_address: 10.231.1.10
+    depends_on:
+      brama:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/vault', timeout=2)"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  brama:
+    build: brama
+    # charon instaluje polityki i SA w jądrze (XFRM); ip_forward przepuszcza ruch z tunelu do lan
+    privileged: true
+    init: true
+    sysctls:
+      net.ipv4.ip_forward: 1
+    networks:
+      wan:
+        ipv4_address: 10.231.1.2
+      lan:
+        ipv4_address: 10.231.2.2
+    healthcheck:
+      test: ["CMD-SHELL", "swanctl --list-conns | grep -q '^tunnelbox:'"]
+      interval: 1s
+      timeout: 5s
+      retries: 60
+
+  serwer:
+    build: brama
+    command: ["serwer.sh"]
+    # tylko trasa do puli adresów wirtualnych przez bramę (serwer.sh)
+    cap_add:
+      - NET_ADMIN
+    init: true
+    networks:
+      lan:
+        ipv4_address: 10.231.2.10
+
+networks:
+  wan:
+    ipam:
+      config:
+        - subnet: 10.231.1.0/24
+  lan:
+    ipam:
+      config:
+        - subnet: 10.231.2.0/24

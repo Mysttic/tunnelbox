@@ -20,11 +20,14 @@ echo "--- iptables filter/FORWARD (polityka) ---"
 iptables -S FORWARD 2>&1 | head -3
 echo
 echo "--- wszystkie procesy socat ---"
+# ps zamiast pgrep: raport zostaje w tym samym formacie (PID i pełna linia poleceń)
+# shellcheck disable=SC2009
 ps -e -ww -o pid,args 2>/dev/null | grep -E "[s]ocat" || echo "(brak procesów socat)"
 echo
 echo "--- demony IPsec (charon) ---"
+# shellcheck disable=SC2009
 ps -e -ww -o pid,args 2>/dev/null | grep -E "[c]haron" || echo "(brak procesów charon)"
-echo "wsparcie XFRM w jądrze: $(ip xfrm policy >/dev/null 2>&1 && echo TAK || echo NIE)"
+echo "wsparcie XFRM w jądrze: $(if ip xfrm policy >/dev/null 2>&1; then echo TAK; else echo NIE; fi)"
 echo
 
 for NS in $(ip netns list 2>/dev/null | awk '{print $1}' | grep '^vpn'); do
@@ -65,9 +68,9 @@ for NS in $(ip netns list 2>/dev/null | awk '{print $1}' | grep '^vpn'); do
         IP=$(printf '%s' "$REMOTE" | cut -d: -f2)
         PORT=$(printf '%s' "$REMOTE" | cut -d: -f3)
         echo "--- maszyna docelowa $IP:$PORT ---"
-        echo -n "  trasa: "
+        printf '  trasa: '
         ip netns exec "$NS" ip route get "$IP" 2>&1 | head -1
-        echo -n "  test TCP: "
+        printf '  test TCP: '
         ip netns exec "$NS" python3 - "$IP" "$PORT" <<'PYEOF'
 import socket, sys
 ip, port = sys.argv[1], int(sys.argv[2])

@@ -101,6 +101,8 @@ mkdir -p "$DATA_DIR"
 export TUNNELBOX_DATA="$DATA_DIR"
 
 # --- wczytanie nowego obrazu ---
+# ls wystarcza: nazwę pliku nadaje release.yml (tunnelbox-image-X.Y.Z.tar.gz, bez spacji)
+# shellcheck disable=SC2012
 TAR="$(ls tunnelbox-image-*.tar.gz 2>/dev/null | head -1)"
 if [ -z "$TAR" ]; then
     echo "Image file not found (tunnelbox-image-*.tar.gz). Extract the whole ZIP package."

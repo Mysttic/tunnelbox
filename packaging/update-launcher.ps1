@@ -14,7 +14,14 @@
 # Kontrakt (tag wydania i nazwa pliku) musi zgadzać się z app/updates.py —
 # pilnuje tego test w tests/test_packaging.py.
 
-param([Parameter(Position = 0)][string]$Url)
+param(
+    [Parameter(Position = 0)][string]$Url,
+    # Strona wydań to wydania tego repozytorium (Mysttic/tunnelbox), tag vX.Y.Z. Do 3.0.0
+    # helper czytał hub Mysttic/Mysttic, gdzie wydanie 3.1.0 zostaje jako most (docs/RELEASING.md).
+    # Windows podaje helperowi tylko adres z panelu, więc API zostaje produkcyjne; inne podstawia
+    # test z atrapą na localhost (update-launcher-test.ps1).
+    [string]$ReleasesApi = 'https://api.github.com/repos/Mysttic/tunnelbox/releases?per_page=100'
+)
 
 $ErrorActionPreference = 'Stop'
 # Pasek postępu Invoke-WebRequest potrafi spowolnić pobieranie kilkukrotnie.
@@ -24,10 +31,9 @@ $ProgressPreference = 'SilentlyContinue'
 #   $env:TUNNELBOX_UPDATE_TEST = '1'
 $Quiet = $env:TUNNELBOX_UPDATE_TEST -eq '1'
 
-# Strona wydań to wydania tego repozytorium (Mysttic/tunnelbox), tag vX.Y.Z. Do 3.0.0
-# helper czytał hub Mysttic/Mysttic, gdzie wydanie 3.1.0 zostaje jako most (docs/RELEASING.md).
-$ReleasesApi = 'https://api.github.com/repos/Mysttic/tunnelbox/releases?per_page=100'
 $TagPrefix = 'v'
+# Prefiks pobierania celowo nie jest parametrem: z każdego API, także podstawionego, plik
+# przyjdzie tylko ze strony wydań tego repozytorium.
 $DownloadPrefix = 'https://github.com/Mysttic/tunnelbox/releases/download/'
 $PageUrl = 'https://mysttic.github.io/Mysttic/tunnelbox/'
 $PanelApi = 'http://127.0.0.1:25263/api/vault'
