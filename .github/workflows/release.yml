@@ -258,7 +258,7 @@ jobs:
           echo "Najnowsza wersja: $TOP, najnowsza w linii ${VERSION%.*}: $TOP_MINOR"
 
       - name: Przygotuj QEMU (emulacja arm64 i arm/v7)
-        uses: docker/setup-qemu-action@v3
+        uses: docker/setup-qemu-action@v4
 
       - name: Przygotuj buildx
         uses: docker/setup-buildx-action@v3
