@@ -91,7 +91,7 @@ jobs:
       # Z ref gałąź wersji po wypchnięciu numeru: wynik scalenia PR-a z chwili jego otwarcia nie
       # ma jeszcze sekcji tej wersji w CHANGELOG.md.
       - name: Pobierz kod
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
 
