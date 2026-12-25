@@ -906,7 +906,7 @@ def test_gotowosc_wydania_na_pr_do_main():
     assert re.search(rf"^    name: {GOTOWOSC}$", gotowosc, re.M)
     assert f"-f context='{GOTOWOSC}'" in job(ZAMKNIECIE, "zamkniecie")
     assert [re.search(r"^      - (?:name|uses): (.+)$", k, re.M).group(1) for k in kroki(gotowosc)[1:]] == [
-        "actions/checkout@v4", "Gałąź wersji z tego repozytorium", STRAZNIK_WERSJI]
+        "actions/checkout@v7", "Gałąź wersji z tego repozytorium", STRAZNIK_WERSJI]
     repozytorium = krok(gotowosc, "Gałąź wersji z tego repozytorium")
     assert "REPOZYTORIUM_GALEZI: ${{ github.event.pull_request.head.repo.full_name }}" in repozytorium
     straznik = krok(gotowosc, STRAZNIK_WERSJI)
