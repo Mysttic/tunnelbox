@@ -11,6 +11,9 @@ Tunnelbox connects you to several Fortinet (FortiGate) SSL-VPN and IPsec VPNs at
 straight from your browser — the tunnels run inside a Docker container, so your own computer
 never joins the client's network.
 
+Screenshots and downloads are on the
+[Tunnelbox project page](https://programistticsolutions.com/tunnelbox/).
+
 ![Tunnelbox with several connections up at once](docs/img/en/12-kilka-polaczen.png)
 
 ```sh
