@@ -31,6 +31,15 @@ project page has its own address.
   and the manual link there. The old address, mysttic.github.io/Mysttic/tunnelbox/, still
   redirects to it.
 
+## [3.3.1]
+
+A maintenance release: the dependencies are up to date. The panel itself works as before.
+
+### Changed
+- **Dependencies are up to date.** The panel requires FastAPI 0.168.3, uvicorn 0.58 and
+  cryptography 51.0.1 or newer; the tests and the workflows moved to current versions of
+  their tools as well.
+
 ## [3.3.0]
 
 A maintenance release: the panel works as before, and every version is now checked far

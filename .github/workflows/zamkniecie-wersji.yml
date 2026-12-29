@@ -70,7 +70,7 @@ jobs:
     steps:
       # Pełna historia: scalenie develop do gałęzi wersji. Token z checkoutu wypycha w kroku 4.
       - name: Pobierz gałąź wersji
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.head_ref }}
           fetch-depth: 0
