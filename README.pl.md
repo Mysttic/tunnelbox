@@ -11,6 +11,9 @@ Tunnelbox łączy Cię z kilkoma VPN-ami Fortinet (FortiGate) naraz — SSL-VPN 
 prosto z przeglądarki, a tunele działają w kontenerze Docker, więc Twój komputer nie
 zostaje wpięty do sieci klienta.
 
+Zrzuty ekranu i pliki do pobrania są na
+[stronie Tunnelboksa](https://programistticsolutions.com/pl/tunnelbox/).
+
 ![Tunnelbox z kilkoma połączeniami naraz](docs/img/pl/12-kilka-polaczen.png)
 
 ```sh
