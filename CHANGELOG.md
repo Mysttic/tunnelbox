@@ -11,6 +11,15 @@ section of the number in the `VERSION` file, `## [X.Y.Z]`, with no date until th
 released. CI checks the section on the way into `release/X.Y.Z`, and the release workflow
 pulls it into the GitHub release notes automatically.
 
+## [3.3.1]
+
+A maintenance release: the dependencies are up to date. The panel itself works as before.
+
+### Changed
+- **Dependencies are up to date.** The panel requires FastAPI 0.168.3, uvicorn 0.58 and
+  cryptography 51.0.1 or newer; the tests and the workflows moved to current versions of
+  their tools as well.
+
 ## [3.3.0]
 
 A maintenance release: the panel works as before, and every version is now checked far
